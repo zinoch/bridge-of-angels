@@ -1,13 +1,19 @@
 import React, { useRef, useState } from 'react';
-import { Award, CheckCircle2, Crown, Mic, ShieldCheck, Tv } from 'lucide-react';
+import { Award, CheckCircle2, Crown, Dices, Download, Lightbulb, Megaphone, Mic, ShieldCheck, Tv } from 'lucide-react';
 import {
+  DEBATE_REACTIONS,
+  DEBATE_STANCE_KINDS,
+  PITCH_REACTIONS,
   SECTORS,
+  type DebateStanceKind,
   type PlayerRoomView,
   type ReactionType,
   type SectorId,
 } from '@shared/types';
+import { STARTUP_INSPIRATION_BANK } from '@shared/partyPrompts';
 import { useI18n } from '../../lib/i18nContext';
 import { sfx } from '../../lib/audio';
+import { exportPressReleaseCardPng } from '../../lib/pressCardExport';
 import { BrandLogoView } from '../shared/BrandLogoView';
 import { AngelBridgeMascot } from '../shared/AngelBridgeMascot';
 import { LogoCanvasStudio, type LogoCanvasHandle } from './LogoCanvasStudio';
@@ -26,10 +32,9 @@ interface PhonePhasesProps {
   onSubmitGuesses: (guesses: Record<string, string>) => Promise<void>;
   onSendReaction: (reaction: ReactionType) => void;
   onSubmitPitchRanking: (orderedIds: string[]) => Promise<void>;
+  onSubmitDebateStance: (kind: DebateStanceKind, targetPlayerId?: string) => Promise<void>;
   onSubmitCeoVote: (candidatePlayerId: string) => Promise<void>;
 }
-
-const REACTION_LIST: ReactionType[] = ['10x', 'unicorn', 'termsheet', 'pivot'];
 
 export const PhonePhases: React.FC<PhonePhasesProps> = ({
   state,
@@ -38,6 +43,7 @@ export const PhonePhases: React.FC<PhonePhasesProps> = ({
   onSubmitGuesses,
   onSendReaction,
   onSubmitPitchRanking,
+  onSubmitDebateStance,
   onSubmitCeoVote,
 }) => {
   const { t, locale } = useI18n();
@@ -45,10 +51,15 @@ export const PhonePhases: React.FC<PhonePhasesProps> = ({
   const [startupName, setStartupName] = useState('');
   const [tagline, setTagline] = useState('');
   const [sector, setSector] = useState<SectorId>('ai');
+  const [inspireIdx, setInspireIdx] = useState<number>(() =>
+    Math.floor(Math.random() * STARTUP_INSPIRATION_BANK.length),
+  );
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [selectedCeoId, setSelectedCeoId] = useState<string>('');
   const [cooldownReaction, setCooldownReaction] = useState<ReactionType | null>(null);
+  const [pendingStanceKind, setPendingStanceKind] = useState<'nominate' | 'veto' | null>(null);
+  const [downloadingCard, setDownloadingCard] = useState(false);
 
   // 1. LOBBY
   if (state.phase === 'LOBBY') {
@@ -160,9 +171,28 @@ export const PhonePhases: React.FC<PhonePhasesProps> = ({
           <LogoCanvasStudio ref={canvasRef} />
 
           <div className="space-y-1.5">
-            <label htmlFor="startup-name-input" className="block text-xs font-bold text-[#595249]">
-              {t.branding.startupName}
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="startup-name-input" className="block text-xs font-bold text-[#595249]">
+                {t.branding.startupName}
+              </label>
+              <button
+                id="branding-inspire-btn"
+                type="button"
+                onClick={() => {
+                  sfx.tick();
+                  const pick = STARTUP_INSPIRATION_BANK[inspireIdx % STARTUP_INSPIRATION_BANK.length];
+                  setStartupName(locale === 'ko' ? pick.nameKo : pick.nameEn);
+                  setTagline(locale === 'ko' ? pick.taglineKo : pick.taglineEn);
+                  setSector(pick.sector);
+                  setInspireIdx((prev) => (prev + 1) % STARTUP_INSPIRATION_BANK.length);
+                  setFormError('');
+                }}
+                className="inline-flex items-center gap-1 rounded-full bg-[#faf3e6] border border-[#c8963e]/40 hover:border-[#d96b43] px-2.5 py-1 text-[11px] font-bold text-[#a87b2d] transition cursor-pointer"
+              >
+                <Lightbulb className="w-3 h-3 text-[#d96b43]" />
+                {t.branding.inspireBtn}
+              </button>
+            </div>
             <input
               id="startup-name-input"
               type="text"
@@ -337,10 +367,22 @@ export const PhonePhases: React.FC<PhonePhasesProps> = ({
           </div>
         )}
 
+        {state.activeVcQuestion && (
+          <div className="rounded-xl bg-[#faf3e6] border border-[#c8963e]/40 p-3.5 space-y-1">
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#a87b2d]">
+              <Dices className="w-3.5 h-3.5 text-[#d96b43]" />
+              {t.pitching.vcQuestionBadge}
+            </p>
+            <p className="text-xs font-bold text-[#1c1917] leading-snug">
+              “{locale === 'ko' ? state.activeVcQuestion.ko : state.activeVcQuestion.en}”
+            </p>
+          </div>
+        )}
+
         <div className="bg-[#ffffff] border border-[rgba(28,25,23,0.1)] rounded-xl p-4 space-y-2.5">
           <p className="text-xs font-bold text-[#6e675f]">{t.pitching.liveReactions}</p>
           <div className="grid grid-cols-2 gap-2">
-            {REACTION_LIST.map((r) => {
+            {PITCH_REACTIONS.map((r) => {
               const meta = t.reactions[r];
               return (
                 <button
@@ -457,7 +499,176 @@ export const PhonePhases: React.FC<PhonePhasesProps> = ({
     );
   }
 
-  // 10. CEO_VOTE
+  // 10. BOARD_DEBATE (30s Boardroom CEO Pitch)
+  if (state.phase === 'BOARD_DEBATE') {
+    const timer = state.debateTimer;
+    const mins = Math.floor(timer.remainingSeconds / 60);
+    const secs = timer.remainingSeconds % 60;
+    const clockStr = `${mins}:${secs.toString().padStart(2, '0')}`;
+    const speaker = state.currentDebateSpeaker;
+    const myStance = state.debateStances[state.playerId];
+    const otherPlayers = state.players.filter((p) => p.id !== state.playerId);
+
+    const handleStanceButton = async (kind: DebateStanceKind) => {
+      if (kind === 'back_founder' || kind === 'self_run') {
+        setPendingStanceKind(null);
+        await onSubmitDebateStance(kind);
+        return;
+      }
+      setPendingStanceKind((prev) => (prev === kind ? null : kind));
+    };
+
+    return (
+      <div className="space-y-3.5 pb-4">
+        {state.isMyTurnToDebate && (
+          <div className="rounded-xl bg-[#d96b43] text-white p-4 space-y-1.5 shadow-[0_10px_24px_-10px_rgba(217,107,67,0.55)]">
+            <div className="flex items-center justify-between text-xs font-bold">
+              <span className="inline-flex items-center gap-1.5">
+                <Megaphone className="w-4 h-4" />
+                {t.debate.stageBadge}
+              </span>
+              <span className="font-mono-tabular px-2 py-0.5 rounded-lg bg-white/20">{clockStr}</span>
+            </div>
+            <h3 className="font-editorial text-lg font-extrabold">{t.debate.yourTurnTitle}</h3>
+            <p className="text-xs text-white/90">{t.debate.yourTurnSub}</p>
+          </div>
+        )}
+
+        {speaker && !state.isMyTurnToDebate && (
+          <div className="bg-[#ffffff] border border-[rgba(28,25,23,0.1)] rounded-xl p-4 space-y-2">
+            <div className="flex items-center justify-between text-xs text-[#6e675f]">
+              <span>
+                {t.debate.nowSpeaking}{' '}
+                <span className="font-mono-tabular font-bold">
+                  ({timer.currentIndex + 1}/{Math.max(1, timer.totalSpeakers)})
+                </span>
+              </span>
+              <span
+                className={`font-mono-tabular font-bold px-2 py-0.5 rounded-lg ${
+                  timer.remainingSeconds <= 10
+                    ? 'bg-[#d96b43]/15 text-[#d96b43]'
+                    : 'bg-[#ebe6dc] text-[#1c1917]'
+                }`}
+              >
+                {clockStr}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h4 className="font-editorial text-base font-extrabold text-[#1c1917] truncate">
+                  {speaker.playerName}
+                </h4>
+                <p className="font-mono-tabular text-xs font-semibold text-[#a87b2d]">
+                  #{speaker.boardRank} · {speaker.equityPercent.toFixed(1)}% {t.board.votingPower}
+                </p>
+              </div>
+              {speaker.isChairman && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-[#c8963e]/20 text-[#8a6522] shrink-0">
+                  {t.ceo.chairmanBadge}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 1-Tap Live TV Stance Declarator */}
+        <div className="bg-[#ffffff] border border-[rgba(28,25,23,0.1)] rounded-xl p-4 space-y-3">
+          <div>
+            <p className="text-xs font-bold text-[#1c1917]">{t.debate.stanceSectionTitle}</p>
+            <p className="text-[11px] text-[#6e675f] mt-0.5">{t.debate.stanceSectionSub}</p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            {DEBATE_STANCE_KINDS.map((kind) => {
+              const meta = t.debate.stanceLabels[kind];
+              const isSelected = myStance?.kind === kind || pendingStanceKind === kind;
+              return (
+                <button
+                  key={kind}
+                  id={`debate-stance-btn-${kind}`}
+                  type="button"
+                  onClick={() => void handleStanceButton(kind)}
+                  className={`touch-target rounded-xl border px-2.5 py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#d96b43] text-white border-[#d96b43]'
+                      : 'bg-[#f3efe8] text-[#1c1917] border-[rgba(28,25,23,0.1)] hover:border-[#d96b43]'
+                  }`}
+                >
+                  <span>{meta.emoji}</span>
+                  <span>{meta.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {pendingStanceKind && (
+            <div className="rounded-xl bg-[#faf8f5] border border-[rgba(28,25,23,0.08)] p-3 space-y-2">
+              <p className="text-[11px] font-bold text-[#a87b2d]">
+                {t.debate.stanceLabels[pendingStanceKind].emoji}{' '}
+                {t.debate.chooseTargetPlaceholder}
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {otherPlayers.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={async () => {
+                      await onSubmitDebateStance(pendingStanceKind, p.id);
+                      setPendingStanceKind(null);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-white border border-[rgba(28,25,23,0.12)] hover:border-[#d96b43] hover:text-[#d96b43] text-xs font-semibold text-[#1c1917] cursor-pointer"
+                  >
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {myStance && (
+            <div className="rounded-xl bg-[#faf3e6] border border-[#c8963e]/35 px-3 py-2 space-y-0.5">
+              <p className="text-[10px] font-bold text-[#a87b2d]">
+                ✓ {t.debate.stanceSentBadge}
+              </p>
+              <p className="text-xs font-semibold text-[#1c1917]">
+                {t.debate.stanceHeadline(myStance.kind, myStance.speakerName, myStance.targetPlayerName)}
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Live Boardroom Debate Reactions */}
+        <div className="bg-[#ffffff] border border-[rgba(28,25,23,0.1)] rounded-xl p-4 space-y-2.5">
+          <p className="text-xs font-bold text-[#6e675f]">{t.debate.liveReactions}</p>
+          <div className="grid grid-cols-2 gap-2">
+            {DEBATE_REACTIONS.map((r) => {
+              const meta = t.reactions[r];
+              return (
+                <button
+                  key={r}
+                  id={`reaction-btn-${r}`}
+                  type="button"
+                  disabled={cooldownReaction === r}
+                  onClick={() => {
+                    sfx.reactionPop();
+                    onSendReaction(r);
+                    setCooldownReaction(r);
+                    setTimeout(() => setCooldownReaction(null), 450);
+                  }}
+                  className="touch-target rounded-xl border border-[rgba(28,25,23,0.1)] bg-[#f3efe8] hover:border-[#d96b43] active:scale-98 transition flex items-center justify-center gap-2 px-3 py-2.5 font-bold text-sm text-[#1c1917] cursor-pointer"
+                >
+                  <span className="text-lg">{meta.emoji}</span>
+                  <span>{meta.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 11. CEO_VOTE
   if (state.phase === 'CEO_VOTE') {
     const me = state.myCapTableEntry;
     const founderId = state.winningStartup?.founderId;
@@ -629,6 +840,23 @@ export const PhonePhases: React.FC<PhonePhasesProps> = ({
         <p className="font-editorial text-sm font-extrabold text-[#a87b2d]">{archetype.title}</p>
         <p className="text-xs text-[#6e675f] mt-0.5">{archetype.tagline}</p>
       </div>
+      <button
+        type="button"
+        disabled={downloadingCard}
+        onClick={async () => {
+          sfx.tick();
+          setDownloadingCard(true);
+          try {
+            await exportPressReleaseCardPng(outcome, locale);
+          } finally {
+            setDownloadingCard(false);
+          }
+        }}
+        className="touch-target w-full rounded-xl py-2.5 px-4 bg-[#faf8f5] border border-[#c8963e]/45 hover:border-[#d96b43] text-xs font-bold text-[#1c1917] inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+      >
+        <Download className="w-3.5 h-3.5 text-[#d96b43]" />
+        {downloadingCard ? t.final.downloadingCard : t.final.downloadCardBtn}
+      </button>
     </div>
   );
 };

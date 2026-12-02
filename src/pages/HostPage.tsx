@@ -4,6 +4,8 @@ import { ArrowLeft, RefreshCw } from 'lucide-react';
 import type { Socket } from 'socket.io-client';
 import {
   GAME_PHASE_ORDER,
+  type DebateControlPayload,
+  type DebateTimerState,
   type GamePhase,
   type HostRoomView,
   type PitchControlPayload,
@@ -111,7 +113,7 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
       (next: HostRoomView) => {
         const prevPhase = prevPhaseRef.current;
         if (prevPhase && prevPhase !== next.phase) {
-          if (prevPhase === 'PITCHING') setReactions([]);
+          if (prevPhase === 'PITCHING' || prevPhase === 'BOARD_DEBATE') setReactions([]);
           triggerCurtain(next.phase);
         }
         // HTTP fallback path: render reactions carried in the state snapshot
@@ -251,6 +253,9 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
       socket.on('room:host_state', (next: HostRoomView) => applyHostState(next));
       socket.on('pitch:timer_tick', (tick: PitchTimerState) => {
         setState((prev) => (prev ? { ...prev, pitchTimer: tick } : prev));
+      });
+      socket.on('debate:timer_tick', (tick: DebateTimerState) => {
+        setState((prev) => (prev ? { ...prev, debateTimer: tick } : prev));
       });
       socket.on('pitch:reaction', (event: PitchReactionEvent) => showReaction(event));
 
@@ -444,6 +449,7 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
                     state={state}
                     compact={embedded}
                     onAddDemoBots={() => void cmd('host:add_demo_bots', { count: 5 })}
+                    onKickPlayer={(playerId: string) => void cmd('host:kick_player', { playerId })}
                     onSetPitchDuration={(seconds: PitchDurationOption) =>
                       void cmd('host:set_pitch_duration', { seconds })
                     }
@@ -454,6 +460,12 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
                     state={state}
                     onPitchControl={(payload: Omit<PitchControlPayload, 'roomCode'>) =>
                       void cmd('host:pitch_control', payload as Record<string, unknown>)
+                    }
+                    onDrawVcQuestion={(clear = false) =>
+                      void cmd('host:draw_vc_question', { clear })
+                    }
+                    onDebateControl={(payload: Omit<DebateControlPayload, 'roomCode'>) =>
+                      void cmd('host:debate_control', payload as Record<string, unknown>)
                     }
                     onAdvancePhase={() => void cmd('host:advance_phase')}
                     onPlayAgain={() => void cmd('host:play_again')}

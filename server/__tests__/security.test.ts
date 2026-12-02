@@ -111,10 +111,17 @@ describe('Security, HTTP fallback & blind-round integrity', () => {
     expect(JSON.stringify(await hostState())).toContain('founderName');
 
     await advance(); // PITCHING
+    const vcQ = await rpc<{ ok: boolean }>(
+      'host:draw_vc_question',
+      { roomCode, hostToken: created.hostToken },
+      'host_http_test',
+    );
+    expect(vcQ.ok).toBe(true);
     const react = await rpc<{ ok: boolean }>('player:send_reaction', { roomCode, reaction: 'unicorn' }, token);
     expect(react.ok).toBe(true);
     const withReactions = await hostState();
     expect(withReactions.recentReactions.some((r) => r.playerName === '테스터')).toBe(true);
+    expect(withReactions.activeVcQuestion?.ko).toBeTruthy();
 
     await advance(); // PITCH_RANKING
     await advance(); // BOARD_REVEAL
@@ -122,6 +129,25 @@ describe('Security, HTTP fallback & blind-round integrity', () => {
     const total = board.capTable.reduce((acc, c) => acc + c.equityTenths, 0);
     expect(total).toBe(1000);
     expect(Math.max(...board.capTable.map((c) => c.equityTenths))).toBeLessThanOrEqual(500);
+
+    await advance(); // BOARD_DEBATE (30s CEO Pitch)
+    const debateState = await hostState();
+    expect(debateState.phase).toBe('BOARD_DEBATE');
+    expect(debateState.debateTimer.durationSeconds).toBe(30);
+    const stance = await rpc<{ ok: boolean }>(
+      'player:submit_debate_stance',
+      { roomCode, kind: 'self_run' },
+      token,
+    );
+    expect(stance.ok).toBe(true);
+    const debateReact = await rpc<{ ok: boolean }>(
+      'player:send_reaction',
+      { roomCode, reaction: 'coup' },
+      token,
+    );
+    expect(debateReact.ok).toBe(true);
+    const afterDebate = await hostState();
+    expect(afterDebate.recentReactions.some((r) => r.reaction === 'coup')).toBe(true);
 
     await advance(); // CEO_VOTE
     await advance(); // FINAL_RESULTS
@@ -148,6 +174,11 @@ describe('Security, HTTP fallback & blind-round integrity', () => {
       count: 5,
     });
     expect(res).toMatchObject({ ok: false, error: 'HOST_ONLY' });
+    const kickHijack = await ack<{ ok: boolean; error?: string }>(phone, 'host:kick_player', {
+      roomCode: created.roomCode,
+      playerId: 'p_fake',
+    });
+    expect(kickHijack).toMatchObject({ ok: false, error: 'HOST_ONLY' });
     const ok = await ack<{ ok: boolean }>(host, 'host:add_demo_bots', { roomCode: created.roomCode, count: 5 });
     expect(ok.ok).toBe(true);
     host.disconnect();

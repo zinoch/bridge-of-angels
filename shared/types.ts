@@ -10,6 +10,7 @@ export type GamePhase =
   | 'PITCHING'
   | 'PITCH_RANKING'
   | 'BOARD_REVEAL'
+  | 'BOARD_DEBATE'
   | 'CEO_VOTE'
   | 'FINAL_RESULTS';
 
@@ -23,6 +24,7 @@ export const GAME_PHASE_ORDER: readonly GamePhase[] = [
   'PITCHING',
   'PITCH_RANKING',
   'BOARD_REVEAL',
+  'BOARD_DEBATE',
   'CEO_VOTE',
   'FINAL_RESULTS',
 ] as const;
@@ -48,7 +50,32 @@ export const SECTORS: readonly SectorId[] = [
   'edtech',
 ] as const;
 
-export type ReactionType = '10x' | 'unicorn' | 'termsheet' | 'pivot';
+export type PitchReactionType = '10x' | 'unicorn' | 'termsheet' | 'pivot';
+export type DebateReactionType = 'agree' | 'popcorn' | 'coup' | 'conflict';
+export type ReactionType = PitchReactionType | DebateReactionType;
+
+export const PITCH_REACTIONS: readonly PitchReactionType[] = [
+  '10x',
+  'unicorn',
+  'termsheet',
+  'pivot',
+] as const;
+
+export const DEBATE_REACTIONS: readonly DebateReactionType[] = [
+  'agree',
+  'popcorn',
+  'coup',
+  'conflict',
+] as const;
+
+export type DebateStanceKind = 'back_founder' | 'self_run' | 'nominate' | 'veto';
+
+export const DEBATE_STANCE_KINDS: readonly DebateStanceKind[] = [
+  'back_founder',
+  'self_run',
+  'nominate',
+  'veto',
+] as const;
 
 export type PitchDurationOption = 60 | 90 | 120 | 180;
 
@@ -201,6 +228,54 @@ export interface PitchTimerState {
   currentStartupId: string | null;
 }
 
+export interface DebateTimerState {
+  currentIndex: number;
+  totalSpeakers: number;
+  durationSeconds: number;
+  remainingSeconds: number;
+  running: boolean;
+  currentSpeakerId: string | null;
+  speakerOrder: string[];
+}
+
+export interface DebateStanceEntry {
+  speakerId: string;
+  speakerName: string;
+  equityPercent: number;
+  kind: DebateStanceKind;
+  targetPlayerId?: string;
+  targetPlayerName?: string;
+  timestamp: number;
+}
+
+export interface GuessHighlights {
+  masterOfDisguise: {
+    startupId: string;
+    startupName: string;
+    ownerLabel: string;
+    correctGuessCount: number;
+    totalGuessers: number;
+  } | null;
+  mostTransparent: {
+    startupId: string;
+    startupName: string;
+    ownerLabel: string;
+    correctGuessCount: number;
+    totalGuessers: number;
+  } | null;
+  funniestMixup: {
+    startupName: string;
+    ownerLabel: string;
+    mistakenForName: string;
+    votesCount: number;
+  } | null;
+}
+
+export interface VcQuestionView {
+  ko: string;
+  en: string;
+}
+
 export interface PitchReactionEvent {
   id: string;
   playerName: string;
@@ -219,14 +294,18 @@ export interface HostRoomView {
   startups: StartupView[];
   brandLeaderboard: StartupScoreEntry[];
   guessLeaderboard: GuessLeaderboardEntry[];
+  guessHighlights: GuessHighlights | null;
   pitchTimer: PitchTimerState;
+  activeVcQuestion: VcQuestionView | null;
   capTable: CapTableEntry[];
   winningStartup: (StartupScoreEntry & { founderId: string; founderName: string }) | null;
+  debateTimer: DebateTimerState;
+  debateStances: Record<string, DebateStanceEntry>;
   ceoVotesCastTenths: number;
   ceoVotesCastPercent: number;
   ceoVotedCount: number;
   finalOutcome: FinalOutcome | null;
-  /** Last ~6s of Demo Day reactions (lets HTTP-fallback hosts render toasts too). */
+  /** Last ~6s of Demo Day or Board Debate reactions (lets HTTP-fallback hosts render toasts too). */
   recentReactions: PitchReactionEvent[];
 }
 
@@ -247,9 +326,14 @@ export interface PlayerRoomView {
   pitchTimer: PitchTimerState;
   currentPitchStartup: StartupView | null;
   isMyTurnToPitch: boolean;
+  activeVcQuestion: VcQuestionView | null;
   myCapTableEntry: CapTableEntry | null;
   capTable: CapTableEntry[];
   winningStartup: (StartupScoreEntry & { founderId: string; founderName: string }) | null;
+  debateTimer: DebateTimerState;
+  currentDebateSpeaker: CapTableEntry | null;
+  isMyTurnToDebate: boolean;
+  debateStances: Record<string, DebateStanceEntry>;
   myCeoVoteCandidateId: string | null;
   ceoVotesCastPercent: number;
   finalOutcome: FinalOutcome | null;
@@ -260,5 +344,12 @@ export interface PitchControlPayload {
   action: 'start' | 'pause' | 'reset' | 'adjust' | 'set_duration' | 'goto' | 'next' | 'prev';
   deltaSeconds?: number;
   durationSeconds?: PitchDurationOption;
+  index?: number;
+}
+
+export interface DebateControlPayload {
+  roomCode: string;
+  action: 'start' | 'pause' | 'reset' | 'adjust' | 'goto' | 'next' | 'prev';
+  deltaSeconds?: number;
   index?: number;
 }

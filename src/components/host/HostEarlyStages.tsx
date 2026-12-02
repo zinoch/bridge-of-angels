@@ -4,13 +4,16 @@ import {
   Bot,
   Check,
   Clock,
+  Eye,
   EyeOff,
   Gift,
   Lock,
   Play,
   Search,
+  Shuffle,
   Trophy,
   Users,
+  X,
 } from 'lucide-react';
 import {
   PITCH_DURATION_OPTIONS,
@@ -28,6 +31,7 @@ interface HostEarlyStagesProps {
   state: HostRoomView;
   compact?: boolean;
   onAddDemoBots: () => void;
+  onKickPlayer: (playerId: string) => void;
   onSetPitchDuration: (seconds: PitchDurationOption) => void;
   onAdvancePhase: () => void;
 }
@@ -42,6 +46,7 @@ export const HostEarlyStages: React.FC<HostEarlyStagesProps> = ({
   state,
   compact = false,
   onAddDemoBots,
+  onKickPlayer,
   onSetPitchDuration,
   onAdvancePhase,
 }) => {
@@ -165,7 +170,7 @@ export const HostEarlyStages: React.FC<HostEarlyStagesProps> = ({
                   initial={{ opacity: 0, y: 8, scale: 0.96 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   transition={{ duration: 0.22, delay: Math.min(0.25, idx * 0.03) }}
-                  className="rounded-xl bg-[#faf8f5] border border-[rgba(28,25,23,0.08)] p-3 flex items-center gap-3"
+                  className="group rounded-xl bg-[#faf8f5] border border-[rgba(28,25,23,0.08)] p-3 flex items-center gap-2.5"
                 >
                   <AngelAvatarBadge name={p.name} seed={p.joinedOrder} isBot={p.isBot} size="md" />
                   <div className="min-w-0 flex-1">
@@ -181,6 +186,18 @@ export const HostEarlyStages: React.FC<HostEarlyStagesProps> = ({
                       </span>
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    title={`${t.lobby.kickPlayer}: ${p.name}`}
+                    aria-label={`${t.lobby.kickPlayer}: ${p.name}`}
+                    onClick={() => {
+                      sfx.tick();
+                      onKickPlayer(p.id);
+                    }}
+                    className="opacity-40 group-hover:opacity-100 hover:bg-[#d96b43]/15 hover:text-[#d96b43] text-[#6e675f] rounded-lg p-1 transition cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
                 </motion.div>
               ))}
             </div>
@@ -469,6 +486,9 @@ export const HostEarlyStages: React.FC<HostEarlyStagesProps> = ({
   }
 
   // 6. GUESS_RESULTS
+  const hl = state.guessHighlights;
+  const hasHighlights = Boolean(hl && (hl.masterOfDisguise || hl.mostTransparent || hl.funniestMixup));
+
   return (
     <div className="space-y-4">
       <div className="boardroom-panel rounded-xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -487,6 +507,79 @@ export const HostEarlyStages: React.FC<HostEarlyStagesProps> = ({
           {t.guess.proceedToPitching} →
         </button>
       </div>
+
+      {hasHighlights && hl && (
+        <div id="guess-highlights-strip" className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {hl.masterOfDisguise && (
+            <div className="boardroom-panel rounded-xl p-4 border-[#c8963e]/35 bg-gradient-to-br from-white to-[#faf3e6]/60 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-[#a87b2d]">
+                  {t.guess.highlights.masterOfDisguise}
+                </span>
+                <EyeOff className="w-4 h-4 text-[#a87b2d] shrink-0" />
+              </div>
+              <p className="font-editorial text-base font-extrabold text-[#1c1917] truncate">
+                {hl.masterOfDisguise.ownerLabel}{' '}
+                <span className="font-sans text-xs font-semibold text-[#6e675f]">
+                  · {hl.masterOfDisguise.startupName}
+                </span>
+              </p>
+              <p className="font-mono-tabular text-[11px] font-semibold text-[#a87b2d]">
+                {t.guess.highlights.spottedRatio(
+                  hl.masterOfDisguise.correctGuessCount,
+                  hl.masterOfDisguise.totalGuessers,
+                )}
+              </p>
+            </div>
+          )}
+
+          {hl.mostTransparent && (
+            <div className="boardroom-panel rounded-xl p-4 border-[#d96b43]/30 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-[#d96b43]">
+                  {t.guess.highlights.mostTransparent}
+                </span>
+                <Eye className="w-4 h-4 text-[#d96b43] shrink-0" />
+              </div>
+              <p className="font-editorial text-base font-extrabold text-[#1c1917] truncate">
+                {hl.mostTransparent.ownerLabel}{' '}
+                <span className="font-sans text-xs font-semibold text-[#6e675f]">
+                  · {hl.mostTransparent.startupName}
+                </span>
+              </p>
+              <p className="font-mono-tabular text-[11px] font-semibold text-[#d96b43]">
+                {t.guess.highlights.spottedRatio(
+                  hl.mostTransparent.correctGuessCount,
+                  hl.mostTransparent.totalGuessers,
+                )}
+              </p>
+            </div>
+          )}
+
+          {hl.funniestMixup && (
+            <div className="boardroom-panel rounded-xl p-4 border-[rgba(28,25,23,0.1)] space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-[#595249]">
+                  {t.guess.highlights.funniestMixup}
+                </span>
+                <Shuffle className="w-4 h-4 text-[#6e675f] shrink-0" />
+              </div>
+              <p className="font-editorial text-base font-extrabold text-[#1c1917] truncate">
+                {hl.funniestMixup.startupName}{' '}
+                <span className="font-sans text-xs font-semibold text-[#6e675f]">
+                  ({hl.funniestMixup.ownerLabel})
+                </span>
+              </p>
+              <p className="text-[11px] font-semibold text-[#6e675f]">
+                {t.guess.highlights.mixupDesc(
+                  hl.funniestMixup.mistakenForName,
+                  hl.funniestMixup.votesCount,
+                )}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-8 grid grid-cols-2 sm:grid-cols-3 gap-3 content-start">

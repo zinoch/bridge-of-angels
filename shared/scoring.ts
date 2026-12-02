@@ -3,6 +3,7 @@ import type {
   CeoTallyEntry,
   FinalOutcome,
   GovernanceArchetype,
+  GuessHighlights,
   GuessLeaderboardEntry,
   SpecialRoleAssignment,
   StartupInternal,
@@ -192,6 +193,112 @@ export function computeGuessLeaderboard(
   });
 
   return entries;
+}
+
+/**
+ * Compute fun ice-breaking Due Diligence highlights once founders are unmasked:
+ * - Master of Disguise (fewest people guessed this founder correctly)
+ * - Most Transparent (most people spotted this founder)
+ * - Funniest Mix-Up (most frequent wrong founder attribution)
+ */
+export function computeGuessHighlights(
+  players: readonly ScoringPlayerInput[],
+  startups: readonly StartupInternal[],
+  guessesByPlayer: Readonly<Record<string, Readonly<Record<string, string>>>>,
+): GuessHighlights {
+  const playerMap = new Map(players.map((p) => [p.id, p]));
+  const stats = startups.map((st) => {
+    let correctGuessCount = 0;
+    let totalGuessers = 0;
+    const wrongCounts = new Map<string, number>();
+
+    for (const player of players) {
+      if (player.id === st.founderId) continue;
+      const guessMap = guessesByPlayer[player.id];
+      if (!guessMap) continue;
+      const guessedId = guessMap[st.id];
+      if (!guessedId) continue;
+      totalGuessers += 1;
+      if (guessedId === st.founderId) {
+        correctGuessCount += 1;
+      } else {
+        wrongCounts.set(guessedId, (wrongCounts.get(guessedId) ?? 0) + 1);
+      }
+    }
+
+    return {
+      startupId: st.id,
+      startupName: st.name,
+      ownerLabel: playerMap.get(st.founderId)?.name ?? 'Unknown',
+      correctGuessCount,
+      totalGuessers,
+      wrongCounts,
+    };
+  });
+
+  const withGuessers = stats.filter((s) => s.totalGuessers > 0);
+  if (withGuessers.length === 0) {
+    return { masterOfDisguise: null, mostTransparent: null, funniestMixup: null };
+  }
+
+  // Fewest correct guesses (lowest ratio, then fewest count)
+  const sortedStealth = [...withGuessers].sort((a, b) => {
+    const ratioDiff = a.correctGuessCount / a.totalGuessers - b.correctGuessCount / b.totalGuessers;
+    if (Math.abs(ratioDiff) > 1e-9) return ratioDiff;
+    if (a.correctGuessCount !== b.correctGuessCount) return a.correctGuessCount - b.correctGuessCount;
+    return a.startupId.localeCompare(b.startupId);
+  });
+  const stealthPick = sortedStealth[0];
+
+  // Most correct guesses (excluding stealthPick when multiple startups exist)
+  const transparentPool =
+    withGuessers.length > 1
+      ? withGuessers.filter((s) => s.startupId !== stealthPick.startupId)
+      : withGuessers;
+  const sortedTransparent = [...transparentPool].sort((a, b) => {
+    const ratioDiff = b.correctGuessCount / b.totalGuessers - a.correctGuessCount / a.totalGuessers;
+    if (Math.abs(ratioDiff) > 1e-9) return ratioDiff;
+    if (b.correctGuessCount !== a.correctGuessCount) return b.correctGuessCount - a.correctGuessCount;
+    return a.startupId.localeCompare(b.startupId);
+  });
+  const transparentPick =
+    sortedTransparent[0] && sortedTransparent[0].correctGuessCount > 0 ? sortedTransparent[0] : null;
+
+  // Funniest mix-up: most frequent wrong (startup -> mistaken player) attribution
+  let funniestMixup: GuessHighlights['funniestMixup'] = null;
+  for (const st of withGuessers) {
+    for (const [mistakenId, count] of st.wrongCounts.entries()) {
+      if (count <= 0) continue;
+      if (!funniestMixup || count > funniestMixup.votesCount) {
+        funniestMixup = {
+          startupName: st.startupName,
+          ownerLabel: st.ownerLabel,
+          mistakenForName: playerMap.get(mistakenId)?.name ?? 'Unknown',
+          votesCount: count,
+        };
+      }
+    }
+  }
+
+  return {
+    masterOfDisguise: {
+      startupId: stealthPick.startupId,
+      startupName: stealthPick.startupName,
+      ownerLabel: stealthPick.ownerLabel,
+      correctGuessCount: stealthPick.correctGuessCount,
+      totalGuessers: stealthPick.totalGuessers,
+    },
+    mostTransparent: transparentPick
+      ? {
+          startupId: transparentPick.startupId,
+          startupName: transparentPick.startupName,
+          ownerLabel: transparentPick.ownerLabel,
+          correctGuessCount: transparentPick.correctGuessCount,
+          totalGuessers: transparentPick.totalGuessers,
+        }
+      : null,
+    funniestMixup,
+  };
 }
 
 /**

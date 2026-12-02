@@ -1,4 +1,11 @@
-import type { GamePhase, GovernanceArchetype, Locale, ReactionType, SectorId } from './types.js';
+import type {
+  DebateStanceKind,
+  GamePhase,
+  GovernanceArchetype,
+  Locale,
+  ReactionType,
+  SectorId,
+} from './types.js';
 
 export interface RoleCheatItem {
   key: 'angel' | 'founder' | 'board' | 'ceo';
@@ -55,6 +62,7 @@ export interface Dictionary {
     joinTable: string;
     joinedLobby: string;
     waitingHostStart: string;
+    kickPlayer: string;
   };
   branding: {
     stageTitle: string;
@@ -77,6 +85,7 @@ export interface Dictionary {
     submittedSub: string;
     advanceToRanking: string;
     needNameError: string;
+    inspireBtn: string;
   };
   ranking: {
     brandTitle: string;
@@ -111,6 +120,13 @@ export interface Dictionary {
     proceedToPitching: string;
     allMustMatch: string;
     noDuplicateHint: string;
+    highlights: {
+      masterOfDisguise: string;
+      mostTransparent: string;
+      funniestMixup: string;
+      spottedRatio: (hits: number, total: number) => string;
+      mixupDesc: (mistakenFor: string, count: number) => string;
+    };
   };
   pitching: {
     stageBadge: string;
@@ -128,6 +144,10 @@ export interface Dictionary {
     nowPresenting: string;
     timeUp: string;
     thirtySecWarning: string;
+    vcQuestionBtn: string;
+    vcQuestionNext: string;
+    vcQuestionClear: string;
+    vcQuestionBadge: string;
   };
   board: {
     founderTitle: string;
@@ -145,6 +165,27 @@ export interface Dictionary {
     yourSeat: string;
     boardMember: string;
     castingVoteNote: string;
+  };
+  debate: {
+    stageBadge: string;
+    orderNote: string;
+    nowSpeaking: string;
+    yourTurnTitle: string;
+    yourTurnSub: string;
+    tenSecWarning: string;
+    timeUp: string;
+    prevSpeaker: string;
+    nextSpeaker: string;
+    proceedToCeoVote: string;
+    promptGuideTitle: string;
+    prompts: string[];
+    stanceSectionTitle: string;
+    stanceSectionSub: string;
+    stanceSentBadge: string;
+    chooseTargetPlaceholder: string;
+    liveReactions: string;
+    stanceLabels: Record<DebateStanceKind, { emoji: string; label: string }>;
+    stanceHeadline: (kind: DebateStanceKind, speaker: string, target?: string) => string;
   };
   ceo: {
     voteTitle: string;
@@ -191,6 +232,8 @@ export interface Dictionary {
     weightedTallyTitle: string;
     startupRankingsTitle: string;
     playAgain: string;
+    downloadCardBtn: string;
+    downloadingCard: string;
     archetypes: Record<GovernanceArchetype, ArchetypeCopy>;
   };
   sim: {
@@ -301,6 +344,10 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       unicorn: { emoji: '🦄', label: '유니콘' },
       termsheet: { emoji: '💰', label: '텀시트' },
       pivot: { emoji: '🔥', label: '피벗각' },
+      agree: { emoji: '👏', label: '동의' },
+      popcorn: { emoji: '🍿', label: '팝콘각' },
+      coup: { emoji: '🤨', label: '쿠데타각' },
+      conflict: { emoji: '🚨', label: '이해충돌' },
     },
     phases: {
       LOBBY: {
@@ -363,8 +410,15 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
         short: '캡테이블',
         title: '이사회 소집 & 지분 확정',
         subtitle: 'Boardroom & Cap Table · 선정 스타트업의 파운더와 정확히 100.0%의 의결권이 확정되었습니다',
-        hostHint: '이제 확정된 지분율로 CEO를 선임합니다.',
+        hostHint: '투표 전, 이사회원 각자 30초씩 CEO 추천·변론 시간을 갖습니다.',
         phoneHint: '내 이사회 직함과 의결권 지분(%)을 확인하세요.',
+      },
+      BOARD_DEBATE: {
+        short: '30초 변론',
+        title: '이사회 30초 CEO 변론',
+        subtitle: 'Boardroom 30s CEO Pitch · 누가 CEO가 되어야(혹은 절대 안 되어야!) 할지 30초씩 어필하세요',
+        hostHint: '지분 역순으로 발언해 마지막에 의장이 정리합니다. 하단 칩으로 순서 변경 가능!',
+        phoneHint: '내 차례엔 1탭 입장 선언을, 다른 차례엔 실시간 보드룸 리액션을 날려 보세요.',
       },
       CEO_VOTE: {
         short: 'CEO 의결',
@@ -398,6 +452,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       joinTable: '딜 테이블 착석하기',
       joinedLobby: '딜 테이블에 착석했습니다',
       waitingHostStart: '보드룸 스크린에서 딜이 시작되면 자동으로 전환됩니다.',
+      kickPlayer: '내보내기',
     },
     branding: {
       stageTitle: '스텔스 법인 설립 현황',
@@ -420,6 +475,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       submittedSub: '다른 참가자들이 로고를 완성할 때까지 잠시 기다려 주세요.',
       advanceToRanking: '블라인드 시드 밸류에이션 시작',
       needNameError: '스타트업 이름을 입력해 주세요.',
+      inspireBtn: '랜덤 영감 뽑기',
     },
     ranking: {
       brandTitle: '블라인드 시드 밸류에이션',
@@ -454,6 +510,13 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       proceedToPitching: '샌드힐 데모데이 개막',
       allMustMatch: '모든 브랜드의 창업자를 선택해 주세요',
       noDuplicateHint: '중복 방지 · 이미 고른 사람은 다른 목록에서 자동 제외됩니다',
+      highlights: {
+        masterOfDisguise: '최고의 변장왕 (완벽 스텔스)',
+        mostTransparent: '가장 투명한 파운더',
+        funniestMixup: '최대 오해상 (가장 많이 착각)',
+        spottedRatio: (hits: number, total: number) => `${total}명 중 ${hits}명만 적중`,
+        mixupDesc: (mistakenFor: string, count: number) => `${count}명이 "${mistakenFor}" 작품으로 착각!`,
+      },
     },
     pitching: {
       stageBadge: '샌드힐 데모데이 LIVE',
@@ -471,6 +534,10 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       nowPresenting: '현재 발표',
       timeUp: '발표 시간이 종료되었습니다',
       thirtySecWarning: '30초 남았습니다',
+      vcQuestionBtn: 'VC 돌발 질문 뽑기',
+      vcQuestionNext: '다른 질문',
+      vcQuestionClear: '닫기',
+      vcQuestionBadge: 'VC 돌발 Q&A',
     },
     board: {
       founderTitle: '선정 스타트업 · 원조 창업자',
@@ -484,10 +551,58 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       brandAcc: '브랜드',
       guessAcc: '추리',
       pitchAcc: '피치',
-      openCeoVote: '긴급 이사회 CEO 선임 의결 소집',
+      openCeoVote: '이사회 30초 CEO 변론 시작',
       yourSeat: '나의 이사회 시트',
       boardMember: '이사회 멤버',
       castingVoteNote: '동률 시 캐스팅보트 권한을 보유합니다',
+    },
+    debate: {
+      stageBadge: '이사회 30초 CEO 변론',
+      orderNote: '소액주주 → 대주주 → 의장 피날레 순 · 하단 멤버 클릭으로 지목 가능',
+      nowSpeaking: '현재 발언자',
+      yourTurnTitle: '내 30초 CEO 변론 차례!',
+      yourTurnSub: '누가 CEO가 되어야 할지 (또는 절대 안 될지!) 유쾌하게 어필해 보세요.',
+      tenSecWarning: '10초 남았습니다!',
+      timeUp: '30초 변론 종료!',
+      prevSpeaker: '이전 발언자',
+      nextSpeaker: '다음 발언자',
+      proceedToCeoVote: '변론 종료 · CEO 선임 의결로',
+      promptGuideTitle: '아이스브레이킹 변론 치트키',
+      prompts: [
+        '역시 0→1 만든 원조 파운더가 CEO지!',
+        '솔직히 이 회사는 제가 직접 맡아야 합니다',
+        '깜짝 외부 영입! 이 분이 의외로 잘할 듯',
+        '누가 돼도 좋은데, 단 이 분만은 절대 불가!',
+      ],
+      stanceSectionTitle: 'TV 속보용 한 줄 입장 선언 (선택)',
+      stanceSectionSub: '누르면 메인 보드룸 스크린에 내 입장이 속보로 송출됩니다',
+      stanceSentBadge: '보드룸 스크린에 송출됨',
+      chooseTargetPlaceholder: '대상 멤버를 선택하세요',
+      liveReactions: '이사회 실시간 리액션',
+      stanceLabels: {
+        back_founder: { emoji: '🤝', label: '파운더 지지' },
+        self_run: { emoji: '🙋', label: '셀프 CEO 출마' },
+        nominate: { emoji: '🎯', label: '깜짝 추천' },
+        veto: { emoji: '🚫', label: '이 분만은 불가' },
+      },
+      stanceHeadline: (kind: DebateStanceKind, speaker: string, target?: string) => {
+        switch (kind) {
+          case 'back_founder':
+            return target
+              ? `"원조 파운더 ${target} 님을 CEO로 강력 지지합니다!"`
+              : '"원조 파운더에게 경영을 맡겨야 합니다!"';
+          case 'self_run':
+            return `"${speaker} 본인, 직접 CEO로 등판하겠습니다!"`;
+          case 'nominate':
+            return target
+              ? `"깜짝 추천! ${target} 님이야말로 진짜 CEO 적임자!"`
+              : '"깜짝 제3의 전문경영인 영입을 제안합니다!"';
+          case 'veto':
+            return target
+              ? `"다 좋은데… ${target} 님만은 CEO 절대 반대합니다!"`
+              : '"유쾌한 비토권 발동! 신중하게 뽑읍시다!"';
+        }
+      },
     },
     ceo: {
       voteTitle: '긴급 이사회 CEO 선임 의결',
@@ -534,6 +649,8 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       weightedTallyTitle: '이사회 지분 가중치 개표 결과',
       startupRankingsTitle: '전체 스타트업 성적표',
       playAgain: '같은 멤버로 다음 펀드 시작',
+      downloadCardBtn: '보도자료 카드 저장 (PNG)',
+      downloadingCard: '카드 생성 중…',
       archetypes: {
         TRIPLE_CROWN_MONOPOLY: {
           title: '트리플 크라운 독주 체제',
@@ -677,6 +794,10 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       unicorn: { emoji: '🦄', label: 'Unicorn' },
       termsheet: { emoji: '💰', label: 'Term Sheet' },
       pivot: { emoji: '🔥', label: 'Pivot It' },
+      agree: { emoji: '👏', label: 'Agreed' },
+      popcorn: { emoji: '🍿', label: 'Popcorn' },
+      coup: { emoji: '🤨', label: 'Board Coup' },
+      conflict: { emoji: '🚨', label: 'Conflict!' },
     },
     phases: {
       LOBBY: {
@@ -739,8 +860,15 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
         short: 'Cap Table',
         title: 'Boardroom & Cap Table',
         subtitle: 'Winning founder confirmed and exactly 100.0% voting equity allocated',
-        hostHint: 'Next: the Board elects the CEO by equity.',
+        hostHint: 'Before voting, each Board member gets 30 seconds to pitch who should be CEO.',
         phoneHint: 'Review your Board title and voting equity.',
+      },
+      BOARD_DEBATE: {
+        short: '30s Pitch',
+        title: 'Boardroom 30s CEO Pitch',
+        subtitle: 'Each director gets 30 seconds to argue who MUST (or must NOT!) be CEO',
+        hostHint: 'Ascending equity order so the Chairman closes the debate. Click any chip to jump!',
+        phoneHint: 'Declare your 1-tap stance when speaking, or fire live boardroom reactions.',
       },
       CEO_VOTE: {
         short: 'CEO Vote',
@@ -774,6 +902,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       joinTable: 'Take My Seat',
       joinedLobby: 'You are seated at the deal table',
       waitingHostStart: 'Your terminal advances automatically when the deal opens.',
+      kickPlayer: 'Remove',
     },
     branding: {
       stageTitle: 'Stealth Incorporations',
@@ -796,6 +925,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       submittedSub: 'Waiting for fellow founders to finish their decks.',
       advanceToRanking: 'Start Blind Seed Valuation',
       needNameError: 'Please enter a startup name.',
+      inspireBtn: 'Random Idea',
     },
     ranking: {
       brandTitle: 'Blind Seed Valuation',
@@ -830,6 +960,13 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       proceedToPitching: 'Open Sand Hill Demo Day',
       allMustMatch: 'Please select a founder for every brand',
       noDuplicateHint: '1-to-1 matching · Selected founders are hidden from other dropdowns',
+      highlights: {
+        masterOfDisguise: 'Master of Stealth',
+        mostTransparent: 'Total Open Book',
+        funniestMixup: 'Funniest Mix-Up',
+        spottedRatio: (hits: number, total: number) => `Only ${hits} of ${total} spotted`,
+        mixupDesc: (mistakenFor: string, count: number) => `${count} thought this was ${mistakenFor}'s!`,
+      },
     },
     pitching: {
       stageBadge: 'Demo Day Live',
@@ -847,6 +984,10 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       nowPresenting: 'Now Pitching',
       timeUp: 'Time is up',
       thirtySecWarning: '30 seconds left',
+      vcQuestionBtn: 'Draw VC Wildcard Q&A',
+      vcQuestionNext: 'Another Q',
+      vcQuestionClear: 'Dismiss',
+      vcQuestionBadge: 'VC Wildcard Q&A',
     },
     board: {
       founderTitle: 'Winning Startup · Original Founder',
@@ -860,10 +1001,58 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       brandAcc: 'Brand',
       guessAcc: 'Diligence',
       pitchAcc: 'Pitch',
-      openCeoVote: 'Convene the Emergency CEO Vote',
+      openCeoVote: 'Open 30s Board CEO Pitches',
       yourSeat: 'Your Board Seat',
       boardMember: 'Board Member',
       castingVoteNote: 'You hold the tie-breaking casting vote',
+    },
+    debate: {
+      stageBadge: 'Boardroom 30s CEO Pitch',
+      orderNote: 'Smallest stake → largest stake → Chairman finale · Click any chip to jump',
+      nowSpeaking: 'Now Speaking',
+      yourTurnTitle: 'Your 30-Second Floor!',
+      yourTurnSub: 'Pitch who should be CEO — or playfully campaign against someone!',
+      tenSecWarning: '10 seconds left!',
+      timeUp: '30 seconds up!',
+      prevSpeaker: 'Prev',
+      nextSpeaker: 'Next',
+      proceedToCeoVote: 'Finish Pitches · Open CEO Vote',
+      promptGuideTitle: 'Ice-Breaker Angles',
+      prompts: [
+        'Obviously back the 0→1 Founder!',
+        'Honestly, I should run this myself',
+        'Plot twist: let’s draft a surprise CEO',
+        'Anyone works — EXCEPT this person!',
+      ],
+      stanceSectionTitle: 'Live TV Stance Ticker (Optional)',
+      stanceSectionSub: 'Tap to flash your breaking endorsement or veto on the main screen',
+      stanceSentBadge: 'Live on Boardroom Screen',
+      chooseTargetPlaceholder: 'Select a person',
+      liveReactions: 'Live Boardroom Reactions',
+      stanceLabels: {
+        back_founder: { emoji: '🤝', label: 'Back Founder' },
+        self_run: { emoji: '🙋', label: 'Nominate Self' },
+        nominate: { emoji: '🎯', label: 'Draft Pick' },
+        veto: { emoji: '🚫', label: 'Playful Veto' },
+      },
+      stanceHeadline: (kind: DebateStanceKind, speaker: string, target?: string) => {
+        switch (kind) {
+          case 'back_founder':
+            return target
+              ? `"Back the original founder — ${target} for CEO!"`
+              : '"Keep the original founder at the helm!"';
+          case 'self_run':
+            return `"${speaker} is officially throwing their hat in the CEO ring!"`;
+          case 'nominate':
+            return target
+              ? `"Surprise draft pick: ${target} is our true CEO!"`
+              : '"Time for an Eric Schmidt outside-operator play!"';
+          case 'veto':
+            return target
+              ? `"Love everyone here… except NO WAY ${target} as CEO!"`
+              : '"Playful boardroom veto invoked — choose wisely!"';
+        }
+      },
     },
     ceo: {
       voteTitle: 'Board CEO Election',
@@ -910,6 +1099,8 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       weightedTallyTitle: 'Equity-Weighted Roll Call',
       startupRankingsTitle: 'Complete Startup Standings',
       playAgain: 'Raise the Next Fund (Same Table)',
+      downloadCardBtn: 'Save Press Card (PNG)',
+      downloadingCard: 'Generating Card…',
       archetypes: {
         TRIPLE_CROWN_MONOPOLY: {
           title: 'The Triple Crown Monopoly',

@@ -186,6 +186,11 @@ export function pickRandomReaction(): ReactionType {
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
+export function pickRandomDebateReaction(): ReactionType {
+  const pool: ReactionType[] = ['agree', 'popcorn', 'coup', 'conflict'];
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
 /**
  * Deterministic-feeling yet lively shuffle for bot ballots & guesses.
  */

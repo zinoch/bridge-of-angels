@@ -1,8 +1,13 @@
 import crypto from 'node:crypto';
 import type {
   CapTableEntry,
+  DebateControlPayload,
+  DebateStanceEntry,
+  DebateStanceKind,
+  DebateTimerState,
   FinalOutcome,
   GamePhase,
+  GuessHighlights,
   GuessLeaderboardEntry,
   HostRoomView,
   PitchControlPayload,
@@ -16,17 +21,27 @@ import type {
   StartupInternal,
   StartupScoreEntry,
   StartupView,
+  VcQuestionView,
 } from '../shared/types.js';
-import { GAME_PHASE_ORDER, SECTORS } from '../shared/types.js';
+import {
+  DEBATE_REACTIONS,
+  DEBATE_STANCE_KINDS,
+  GAME_PHASE_ORDER,
+  PITCH_REACTIONS,
+  SECTORS,
+} from '../shared/types.js';
 import {
   computeBoardCapTable,
   computeCeoElection,
+  computeGuessHighlights,
   computeGuessLeaderboard,
   computeStartupLeaderboard,
 } from '../shared/scoring.js';
+import { VC_WILDCARD_QUESTIONS } from '../shared/partyPrompts.js';
 import {
   generateProceduralSvgLogo,
   pickDemoPersonas,
+  pickRandomDebateReaction,
   pickRandomReaction,
   shuffleCopy,
   type DemoBotPersona,
@@ -65,10 +80,15 @@ interface RoomRecord {
   ceoVotes: Record<string, string>; // playerId -> candidatePlayerId
   brandLeaderboard: StartupScoreEntry[];
   guessLeaderboard: GuessLeaderboardEntry[];
+  guessHighlights: GuessHighlights | null;
   capTable: CapTableEntry[];
   winningStartup: (StartupScoreEntry & { founderId: string; founderName: string }) | null;
   finalOutcome: FinalOutcome | null;
   pitchTimer: PitchTimerController;
+  activeVcQuestion: VcQuestionView | null;
+  usedVcQuestionIndices: Set<number>;
+  debateTimer: PitchTimerController;
+  debateStances: Record<string, DebateStanceEntry>;
   botTimers: Set<NodeJS.Timeout>;
   recentReactions: PitchReactionEvent[]; // short ring buffer so HTTP-fallback hosts also see reactions
 }
@@ -86,11 +106,13 @@ const AVATAR_COLORS = [
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ROOM_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
+const BOARD_DEBATE_SECONDS = 30;
 
 export interface RoomBroadcaster {
   emitHostState: (socketId: string, state: HostRoomView) => void;
   emitPlayerState: (socketId: string, state: PlayerRoomView) => void;
   emitPitchTick: (roomCode: string, state: PitchTimerState) => void;
+  emitDebateTick: (roomCode: string, state: DebateTimerState) => void;
   emitReaction: (roomCode: string, reaction: PitchReactionEvent) => void;
 }
 
@@ -112,6 +134,7 @@ export class RoomManager {
     for (const room of this.rooms.values()) {
       this.clearBotTimers(room);
       room.pitchTimer.destroy();
+      room.debateTimer.destroy();
     }
     this.rooms.clear();
   }
@@ -125,6 +148,15 @@ export class RoomManager {
       this.broadcaster.emitPitchTick(code, timerState);
       const r = this.rooms.get(code);
       if (r && r.phase === 'PITCHING') {
+        this.broadcastRoom(r);
+      }
+    });
+
+    const debateTimer = new PitchTimerController(BOARD_DEBATE_SECONDS, () => {
+      const r = this.rooms.get(code);
+      if (!r) return;
+      this.broadcaster.emitDebateTick(code, this.getDebateTimerState(r));
+      if (r.phase === 'BOARD_DEBATE') {
         this.broadcastRoom(r);
       }
     });
@@ -149,10 +181,15 @@ export class RoomManager {
       ceoVotes: {},
       brandLeaderboard: [],
       guessLeaderboard: [],
+      guessHighlights: null,
       capTable: [],
       winningStartup: null,
       finalOutcome: null,
       pitchTimer,
+      activeVcQuestion: null,
+      usedVcQuestionIndices: new Set(),
+      debateTimer,
+      debateStances: {},
       botTimers: new Set(),
       recentReactions: [],
     };
@@ -317,6 +354,18 @@ export class RoomManager {
     return { ok: true };
   }
 
+  public kickPlayer(roomCode: string, playerId: string): { ok: boolean; error?: string } {
+    const room = this.rooms.get(roomCode.trim().toUpperCase());
+    if (!room) return { ok: false, error: 'ROOM_NOT_FOUND' };
+    if (room.phase !== 'LOBBY') return { ok: false, error: 'ONLY_IN_LOBBY' };
+    if (!room.players.has(playerId)) return { ok: false, error: 'PLAYER_NOT_FOUND' };
+
+    room.players.delete(playerId);
+    room.lastActivityAt = Date.now();
+    this.broadcastRoom(room);
+    return { ok: true };
+  }
+
   public setPitchDuration(roomCode: string, seconds: PitchDurationOption): { ok: boolean; error?: string } {
     const room = this.rooms.get(roomCode.trim().toUpperCase());
     if (!room) return { ok: false, error: 'ROOM_NOT_FOUND' };
@@ -418,13 +467,21 @@ export class RoomManager {
 
   public sendReaction(roomCode: string, socketId: string, reaction: ReactionType): { ok: boolean } {
     const room = this.rooms.get(roomCode.trim().toUpperCase());
-    if (!room || room.phase !== 'PITCHING') return { ok: false };
+    if (!room) return { ok: false };
     const player = this.findPlayerBySocket(room, socketId);
     if (!player) return { ok: false };
-    if (!['10x', 'unicorn', 'termsheet', 'pivot'].includes(reaction)) return { ok: false };
 
-    this.pushReaction(room, player.name, reaction);
-    return { ok: true };
+    if (room.phase === 'PITCHING') {
+      if (!(PITCH_REACTIONS as readonly string[]).includes(reaction)) return { ok: false };
+      this.pushReaction(room, player.name, reaction);
+      return { ok: true };
+    }
+    if (room.phase === 'BOARD_DEBATE') {
+      if (!(DEBATE_REACTIONS as readonly string[]).includes(reaction)) return { ok: false };
+      this.pushReaction(room, player.name, reaction);
+      return { ok: true };
+    }
+    return { ok: false };
   }
 
   /**
@@ -452,6 +509,31 @@ export class RoomManager {
     this.broadcaster.emitReaction(room.code, event);
   }
 
+  public drawVcQuestion(roomCode: string, clear = false): { ok: boolean; error?: string } {
+    const room = this.rooms.get(roomCode.trim().toUpperCase());
+    if (!room) return { ok: false, error: 'ROOM_NOT_FOUND' };
+    if (room.phase !== 'PITCHING') return { ok: false, error: 'WRONG_PHASE' };
+
+    if (clear) {
+      room.activeVcQuestion = null;
+    } else {
+      if (room.usedVcQuestionIndices.size >= VC_WILDCARD_QUESTIONS.length) {
+        room.usedVcQuestionIndices.clear();
+      }
+      const available: number[] = [];
+      for (let i = 0; i < VC_WILDCARD_QUESTIONS.length; i++) {
+        if (!room.usedVcQuestionIndices.has(i)) available.push(i);
+      }
+      const pickedIdx = available[Math.floor(Math.random() * available.length)] ?? 0;
+      room.usedVcQuestionIndices.add(pickedIdx);
+      room.activeVcQuestion = VC_WILDCARD_QUESTIONS[pickedIdx];
+    }
+
+    room.lastActivityAt = Date.now();
+    this.broadcastRoom(room);
+    return { ok: true };
+  }
+
   public submitPitchRanking(
     roomCode: string,
     socketId: string,
@@ -465,6 +547,85 @@ export class RoomManager {
     if (!player) return { ok: false, error: 'PLAYER_NOT_FOUND' };
 
     room.pitchBallots[player.id] = this.sanitizeBallot(room, player.id, orderedStartupIds);
+    room.lastActivityAt = Date.now();
+    this.broadcastRoom(room);
+    return { ok: true };
+  }
+
+  public submitDebateStance(
+    roomCode: string,
+    socketId: string,
+    payload: { kind: DebateStanceKind; targetPlayerId?: string },
+  ): { ok: boolean; error?: string } {
+    const room = this.rooms.get(roomCode.trim().toUpperCase());
+    if (!room) return { ok: false, error: 'ROOM_NOT_FOUND' };
+    if (room.phase !== 'BOARD_DEBATE') return { ok: false, error: 'WRONG_PHASE' };
+
+    const player = this.findPlayerBySocket(room, socketId);
+    if (!player) return { ok: false, error: 'PLAYER_NOT_FOUND' };
+    if (!(DEBATE_STANCE_KINDS as readonly string[]).includes(payload.kind)) {
+      return { ok: false, error: 'INVALID_STANCE' };
+    }
+
+    let targetPlayerId: string | undefined;
+    let targetPlayerName: string | undefined;
+
+    if (payload.kind === 'back_founder' && room.winningStartup) {
+      targetPlayerId = room.winningStartup.founderId;
+      targetPlayerName = room.winningStartup.founderName;
+    } else if (payload.kind === 'self_run') {
+      targetPlayerId = player.id;
+      targetPlayerName = player.name;
+    } else if (payload.targetPlayerId && room.players.has(payload.targetPlayerId)) {
+      targetPlayerId = payload.targetPlayerId;
+      targetPlayerName = room.players.get(payload.targetPlayerId)?.name;
+    }
+
+    const capEntry = room.capTable.find((c) => c.playerId === player.id);
+    room.debateStances[player.id] = {
+      speakerId: player.id,
+      speakerName: player.name,
+      equityPercent: capEntry?.equityPercent ?? 0,
+      kind: payload.kind,
+      targetPlayerId,
+      targetPlayerName,
+      timestamp: Date.now(),
+    };
+
+    room.lastActivityAt = Date.now();
+    this.broadcastRoom(room);
+    return { ok: true };
+  }
+
+  public controlDebate(payload: DebateControlPayload): { ok: boolean; error?: string } {
+    const room = this.rooms.get(payload.roomCode.trim().toUpperCase());
+    if (!room) return { ok: false, error: 'ROOM_NOT_FOUND' };
+    if (room.phase !== 'BOARD_DEBATE') return { ok: false, error: 'WRONG_PHASE' };
+
+    switch (payload.action) {
+      case 'start':
+        room.debateTimer.start();
+        break;
+      case 'pause':
+        room.debateTimer.pause();
+        break;
+      case 'reset':
+        room.debateTimer.reset();
+        break;
+      case 'adjust':
+        room.debateTimer.adjust(payload.deltaSeconds ?? 0);
+        break;
+      case 'goto':
+        room.debateTimer.goto(payload.index ?? 0);
+        break;
+      case 'next':
+        room.debateTimer.next();
+        break;
+      case 'prev':
+        room.debateTimer.prev();
+        break;
+    }
+
     room.lastActivityAt = Date.now();
     this.broadcastRoom(room);
     return { ok: true };
@@ -514,12 +675,15 @@ export class RoomManager {
         }
         break;
       case 'goto':
+        room.activeVcQuestion = null;
         room.pitchTimer.goto(payload.index ?? 0);
         break;
       case 'next':
+        room.activeVcQuestion = null;
         room.pitchTimer.next();
         break;
       case 'prev':
+        room.activeVcQuestion = null;
         room.pitchTimer.prev();
         break;
     }
@@ -546,6 +710,10 @@ export class RoomManager {
     this.clearBotTimers(room);
     if (room.phase === 'PITCHING') {
       room.pitchTimer.pause();
+      room.activeVcQuestion = null;
+    }
+    if (room.phase === 'BOARD_DEBATE') {
+      room.debateTimer.pause();
     }
 
     // Prepare state transitions
@@ -562,13 +730,13 @@ export class RoomManager {
         false, // founders STILL strictly secret!
       );
     } else if (nextPhase === 'GUESS_RESULTS') {
-      room.guessLeaderboard = computeGuessLeaderboard(
-        this.toScoringPlayers(room),
-        [...room.startups.values()],
-        room.guesses,
-      );
+      const scoringPlayers = this.toScoringPlayers(room);
+      const startupsList = [...room.startups.values()];
+      room.guessLeaderboard = computeGuessLeaderboard(scoringPlayers, startupsList, room.guesses);
+      room.guessHighlights = computeGuessHighlights(scoringPlayers, startupsList, room.guesses);
     } else if (nextPhase === 'PITCHING') {
       room.pitchOrder = [...room.blindOrder];
+      room.activeVcQuestion = null;
       room.pitchTimer.configure(room.pitchOrder, room.pitchDurationSeconds);
     } else if (nextPhase === 'BOARD_REVEAL') {
       this.ensureMissingBallots(room, 'pitch');
@@ -593,6 +761,20 @@ export class RoomManager {
           room.winningStartup.founderId,
         );
       }
+    } else if (nextPhase === 'BOARD_DEBATE') {
+      // Ascending equity order: smallest stake speaks first, Chairman (#1) closes the debate!
+      const speakerOrder = [...room.capTable]
+        .sort((a, b) => b.boardRank - a.boardRank)
+        .map((c) => c.playerId);
+      const fallbackOrder = [...room.players.values()]
+        .sort((a, b) => a.joinedOrder - b.joinedOrder)
+        .map((p) => p.id);
+      room.debateStances = {};
+      room.recentReactions = [];
+      room.debateTimer.configure(
+        speakerOrder.length > 0 ? speakerOrder : fallbackOrder,
+        BOARD_DEBATE_SECONDS,
+      );
     } else if (nextPhase === 'FINAL_RESULTS') {
       this.ensureMissingBotCeoVotes(room);
       const fullRankings = computeStartupLeaderboard(
@@ -634,6 +816,7 @@ export class RoomManager {
 
     this.clearBotTimers(room);
     room.pitchTimer.pause();
+    room.debateTimer.pause();
     room.phase = 'LOBBY';
     room.roundNumber += 1;
     room.startups.clear();
@@ -645,9 +828,13 @@ export class RoomManager {
     room.ceoVotes = {};
     room.brandLeaderboard = [];
     room.guessLeaderboard = [];
+    room.guessHighlights = null;
     room.capTable = [];
     room.winningStartup = null;
     room.finalOutcome = null;
+    room.activeVcQuestion = null;
+    room.usedVcQuestionIndices.clear();
+    room.debateStances = {};
     room.recentReactions = [];
     room.lastActivityAt = Date.now();
 
@@ -871,6 +1058,58 @@ export class RoomManager {
           this.broadcastRoom(room);
         }, this.botDelayMs + idx * Math.min(220, this.botDelayMs));
       });
+    } else if (room.phase === 'BOARD_DEBATE') {
+      const allPlayers = [...room.players.values()];
+      const founderId = room.winningStartup?.founderId;
+      const founderName = room.winningStartup?.founderName;
+      bots.forEach((bot, idx) => {
+        // Bots declare fun debate stances + send lively boardroom reactions!
+        schedule(() => {
+          if (room.phase !== 'BOARD_DEBATE') return;
+          const capEntry = room.capTable.find((c) => c.playerId === bot.id);
+          const others = allPlayers.filter((p) => p.id !== bot.id);
+          const r = Math.random();
+          let kind: DebateStanceKind = 'back_founder';
+          let targetPlayerId: string | undefined = founderId;
+          let targetPlayerName: string | undefined = founderName;
+
+          if (r < 0.35 && founderId) {
+            kind = 'back_founder';
+            targetPlayerId = founderId;
+            targetPlayerName = founderName;
+          } else if (r < 0.58) {
+            kind = 'self_run';
+            targetPlayerId = bot.id;
+            targetPlayerName = bot.name;
+          } else if (r < 0.8 && others.length > 0) {
+            const pick = others[Math.floor(Math.random() * others.length)];
+            kind = 'nominate';
+            targetPlayerId = pick.id;
+            targetPlayerName = pick.name;
+          } else if (others.length > 0) {
+            const pick = others[Math.floor(Math.random() * others.length)];
+            kind = 'veto';
+            targetPlayerId = pick.id;
+            targetPlayerName = pick.name;
+          }
+
+          room.debateStances[bot.id] = {
+            speakerId: bot.id,
+            speakerName: bot.name,
+            equityPercent: capEntry?.equityPercent ?? 0,
+            kind,
+            targetPlayerId,
+            targetPlayerName,
+            timestamp: Date.now(),
+          };
+          this.broadcastRoom(room);
+        }, this.botDelayMs + idx * Math.min(350, this.botDelayMs));
+
+        schedule(() => {
+          if (room.phase !== 'BOARD_DEBATE') return;
+          this.pushReaction(room, bot.name, pickRandomDebateReaction());
+        }, Math.max(900, this.botDelayMs * 2) + idx * 1400);
+      });
     } else if (room.phase === 'CEO_VOTE') {
       const allPlayerIds = [...room.players.keys()];
       const founderId = room.winningStartup?.founderId;
@@ -917,11 +1156,26 @@ export class RoomManager {
         return Boolean(room.guesses[playerId] && Object.keys(room.guesses[playerId]).length > 0);
       case 'PITCH_RANKING':
         return Array.isArray(room.pitchBallots[playerId]) && room.pitchBallots[playerId].length > 0;
+      case 'BOARD_DEBATE':
+        return Boolean(room.debateStances[playerId]);
       case 'CEO_VOTE':
         return Boolean(room.ceoVotes[playerId]);
       default:
         return false;
     }
+  }
+
+  private getDebateTimerState(room: RoomRecord): DebateTimerState {
+    const raw = room.debateTimer.getState();
+    return {
+      currentIndex: raw.currentIndex,
+      totalSpeakers: raw.totalDecks,
+      durationSeconds: raw.durationSeconds,
+      remainingSeconds: raw.remainingSeconds,
+      running: raw.running,
+      currentSpeakerId: raw.currentStartupId,
+      speakerOrder: room.debateTimer.getIds(),
+    };
   }
 
   private toScoringPlayers(room: RoomRecord) {
@@ -992,6 +1246,7 @@ export class RoomManager {
     const players = this.buildPlayerSummaries(room);
     const submittedCount = players.filter((p) => p.hasSubmitted).length;
     const ceoVotesCastTenths = this.computeCeoVotesCastTenths(room);
+    const revealed = this.isFoundersRevealed(room.phase);
 
     // During BRANDING, keep startup names/logos private until BRAND_RANKING (only show progress count!)
     const startups =
@@ -1008,15 +1263,19 @@ export class RoomManager {
       startups,
       brandLeaderboard: room.brandLeaderboard,
       guessLeaderboard: room.guessLeaderboard,
+      guessHighlights: revealed ? room.guessHighlights : null,
       pitchTimer: room.pitchTimer.getState(),
+      activeVcQuestion: room.phase === 'PITCHING' ? room.activeVcQuestion : null,
       capTable: room.capTable,
       winningStartup: room.winningStartup,
+      debateTimer: this.getDebateTimerState(room),
+      debateStances: room.phase === 'BOARD_DEBATE' ? { ...room.debateStances } : {},
       ceoVotesCastTenths,
       ceoVotesCastPercent: Math.round(ceoVotesCastTenths) / 10,
       ceoVotedCount: Object.keys(room.ceoVotes).length,
       finalOutcome: room.finalOutcome,
       recentReactions:
-        room.phase === 'PITCHING'
+        room.phase === 'PITCHING' || room.phase === 'BOARD_DEBATE'
           ? room.recentReactions.filter((r) => Date.now() - r.timestamp < 6000)
           : [],
     };
@@ -1053,6 +1312,15 @@ export class RoomManager {
         pitchTimer.currentStartupId === ownInternal.id,
     );
 
+    const debateTimer = this.getDebateTimerState(room);
+    const currentDebateSpeaker =
+      debateTimer.currentSpeakerId
+        ? room.capTable.find((c) => c.playerId === debateTimer.currentSpeakerId) ?? null
+        : null;
+    const isMyTurnToDebate = Boolean(
+      room.phase === 'BOARD_DEBATE' && debateTimer.currentSpeakerId === player.id,
+    );
+
     const myCapTableEntry =
       room.capTable.find((c) => c.playerId === player.id) ?? null;
 
@@ -1075,9 +1343,14 @@ export class RoomManager {
       pitchTimer,
       currentPitchStartup,
       isMyTurnToPitch,
+      activeVcQuestion: room.phase === 'PITCHING' ? room.activeVcQuestion : null,
       myCapTableEntry,
       capTable: room.capTable,
       winningStartup: room.winningStartup,
+      debateTimer,
+      currentDebateSpeaker,
+      isMyTurnToDebate,
+      debateStances: room.phase === 'BOARD_DEBATE' ? { ...room.debateStances } : {},
       myCeoVoteCandidateId: room.ceoVotes[player.id] ?? null,
       ceoVotesCastPercent: Math.round(ceoVotesCastTenths) / 10,
       finalOutcome: room.finalOutcome,
@@ -1101,6 +1374,7 @@ export class RoomManager {
       if (now - room.lastActivityAt > ROOM_TTL_MS) {
         this.clearBotTimers(room);
         room.pitchTimer.destroy();
+        room.debateTimer.destroy();
         this.rooms.delete(code);
       }
     }

@@ -1,4 +1,4 @@
-import type { PitchDurationOption, PitchTimerState } from '../shared/types.js';
+import type { PitchTimerState } from '../shared/types.js';
 
 export class PitchTimerController {
   private currentIndex = 0;
@@ -9,19 +9,23 @@ export class PitchTimerController {
   private interval: NodeJS.Timeout | null = null;
   private onTick: (state: PitchTimerState) => void;
 
-  constructor(defaultDuration: PitchDurationOption, onTick: (state: PitchTimerState) => void) {
+  constructor(defaultDuration: number, onTick: (state: PitchTimerState) => void) {
     this.durationSeconds = defaultDuration;
     this.remainingSeconds = defaultDuration;
     this.onTick = onTick;
   }
 
-  public configure(startupIds: string[], defaultDuration: PitchDurationOption): void {
+  public configure(startupIds: string[], defaultDuration: number): void {
     this.stopInterval();
     this.startupIds = [...startupIds];
     this.currentIndex = 0;
     this.durationSeconds = defaultDuration;
     this.remainingSeconds = defaultDuration;
     this.running = false;
+  }
+
+  public getIds(): string[] {
+    return [...this.startupIds];
   }
 
   public getState(): PitchTimerState {
@@ -85,7 +89,7 @@ export class PitchTimerController {
     return state;
   }
 
-  public setDuration(seconds: PitchDurationOption): PitchTimerState {
+  public setDuration(seconds: number): PitchTimerState {
     this.running = false;
     this.stopInterval();
     this.durationSeconds = seconds;

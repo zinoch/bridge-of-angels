@@ -32,7 +32,7 @@ function emitAck<T = unknown>(socket: Socket, event: string, payload?: unknown):
   });
 }
 
-describe('Bridge of Angels — Full 11-Phase Socket.IO E2E Integration', () => {
+describe('Bridge of Angels — Full 12-Phase Socket.IO E2E Integration', () => {
   let server: AppServerInstance;
   let baseUrl: string;
   const openSockets: Socket[] = [];
@@ -64,10 +64,11 @@ describe('Bridge of Angels — Full 11-Phase Socket.IO E2E Integration', () => {
     await server.close();
   });
 
-  it('plays all 11 phases end-to-end with Host + 2 Human Phones + 5 Demo Angels, enforces blind privacy, reconnects, and plays again', async () => {
+  it('plays all 12 phases end-to-end with Host + 2 Human Phones + 5 Demo Angels, enforces blind privacy, lobby kick, VC Q&A, 30s Board Debate, reconnects, and plays again', async () => {
     const host = await connectClient();
     const phone1 = await connectClient();
     const phone2 = await connectClient();
+    const tempPhone = await connectClient();
 
     let hostState: HostRoomView | null = null;
     let p1State: PlayerRoomView | null = null;
@@ -87,7 +88,7 @@ describe('Bridge of Angels — Full 11-Phase Socket.IO E2E Integration', () => {
       p2State = s;
     });
 
-    // 1. LOBBY: Host creates room, 2 humans join, +5 Demo Angels join
+    // 1. LOBBY: Host creates room, 2 humans join, test kick on a duplicate/typo guest, +5 Demo Angels join
     const createRes = await emitAck<{ ok: boolean; roomCode: string; hostToken: string }>(
       host,
       'host:create_room',
@@ -106,8 +107,22 @@ describe('Bridge of Angels — Full 11-Phase Socket.IO E2E Integration', () => {
       'player:join',
       { roomCode, name: 'Sarah' },
     );
+    const joinTemp = await emitAck<{ ok: boolean; playerId: string }>(
+      tempPhone,
+      'player:join',
+      { roomCode, name: 'TypoGuest' },
+    );
     expect(join1.ok).toBe(true);
     expect(join2.ok).toBe(true);
+    expect(joinTemp.ok).toBe(true);
+
+    // Host kicks TypoGuest in LOBBY
+    const kickRes = await emitAck<{ ok: boolean }>(host, 'host:kick_player', {
+      roomCode,
+      playerId: joinTemp.playerId,
+    });
+    expect(kickRes.ok).toBe(true);
+    await waitForCondition(() => hostState?.totalPlayers === 2);
 
     // Inject +5 Demo Angels -> 7 total players
     const botRes = await emitAck<{ ok: boolean }>(host, 'host:add_demo_bots', { roomCode, count: 5 });
@@ -167,6 +182,7 @@ describe('Bridge of Angels — Full 11-Phase Socket.IO E2E Integration', () => {
       expect(st.founderId).toBeUndefined();
       expect(st.founderName).toBeUndefined();
     }
+    expect(hostState!.guessHighlights).toBeNull();
 
     const p1NonOwn = p1State!.startups.filter((s) => !s.isOwn).map((s) => s.id);
     const p2NonOwn = p2State!.startups.filter((s) => !s.isOwn).map((s) => s.id);
@@ -192,7 +208,6 @@ describe('Bridge of Angels — Full 11-Phase Socket.IO E2E Integration', () => {
     // 5. GUESS_CREATOR: Founder Due Diligence
     await emitAck(host, 'host:advance_phase', { roomCode });
     await waitForCondition(() => hostState?.phase === 'GUESS_CREATOR' && p1State?.phase === 'GUESS_CREATOR');
-    // Still blind!
     for (const st of p1State!.startups) {
       expect(st.founderId).toBeUndefined();
     }
@@ -210,25 +225,31 @@ describe('Bridge of Angels — Full 11-Phase Socket.IO E2E Integration', () => {
     await emitAck(phone2Reconnected, 'player:submit_guesses', { roomCode, guesses: p2Guesses });
     await waitForCondition(() => hostState!.submittedCount === 7);
 
-    // 6. GUESS_RESULTS: Founders UNMASKED!
+    // 6. GUESS_RESULTS: Founders UNMASKED + Ice-Breaker Highlights!
     await emitAck(host, 'host:advance_phase', { roomCode });
     await waitForCondition(() => hostState?.phase === 'GUESS_RESULTS');
     expect(hostState!.guessLeaderboard).toHaveLength(7);
+    expect(hostState!.guessHighlights?.masterOfDisguise).toBeTruthy();
     for (const st of hostState!.startups) {
       expect(st.founderId).toBeTruthy();
       expect(st.founderName).toBeTruthy();
     }
 
-    // 7. PITCHING: Demo Day live timer controls + reactions
+    // 7. PITCHING: Demo Day live timer controls + VC Wildcard Q&A + reactions
     await emitAck(host, 'host:advance_phase', { roomCode });
     await waitForCondition(() => hostState?.phase === 'PITCHING');
     expect(hostState!.pitchTimer.totalDecks).toBe(7);
+
+    const vcRes = await emitAck<{ ok: boolean }>(host, 'host:draw_vc_question', { roomCode });
+    expect(vcRes.ok).toBe(true);
+    await waitForCondition(() => Boolean(hostState!.activeVcQuestion?.ko));
 
     await emitAck(host, 'host:pitch_control', { roomCode, action: 'start' });
     await emitAck(host, 'host:pitch_control', { roomCode, action: 'adjust', deltaSeconds: 15 });
     await emitAck(host, 'host:pitch_control', { roomCode, action: 'next' });
     await emitAck(host, 'host:pitch_control', { roomCode, action: 'pause' });
     expect(hostState!.pitchTimer.currentIndex).toBe(1);
+    expect(hostState!.activeVcQuestion).toBeNull(); // auto-cleared on deck switch
 
     await emitAck(phone1, 'player:send_reaction', { roomCode, reaction: 'unicorn' });
     await waitForCondition(() => reactions.some((r) => r.reaction === 'unicorn' && r.playerName === 'Minjun'));
@@ -249,7 +270,36 @@ describe('Bridge of Angels — Full 11-Phase Socket.IO E2E Integration', () => {
     expect(totalTenths).toBe(1000);
     expect(Math.max(...hostState!.capTable.map((c) => c.equityTenths))).toBeLessThanOrEqual(500);
 
-    // 10. CEO_VOTE: Equity-weighted Board CEO election
+    // 10. BOARD_DEBATE: 30s Boardroom CEO Pitch (ascending equity order, Chairman last!)
+    await emitAck(host, 'host:advance_phase', { roomCode });
+    await waitForCondition(() => hostState?.phase === 'BOARD_DEBATE' && p1State?.phase === 'BOARD_DEBATE');
+    expect(hostState!.debateTimer.durationSeconds).toBe(30);
+    expect(hostState!.debateTimer.totalSpeakers).toBe(7);
+    const chairman = hostState!.capTable.find((c) => c.isChairman)!;
+    expect(hostState!.debateTimer.speakerOrder[hostState!.debateTimer.speakerOrder.length - 1]).toBe(
+      chairman.playerId,
+    );
+
+    await emitAck(host, 'host:debate_control', { roomCode, action: 'start' });
+    await emitAck(host, 'host:debate_control', { roomCode, action: 'next' });
+    await emitAck(host, 'host:debate_control', { roomCode, action: 'pause' });
+    expect(hostState!.debateTimer.currentIndex).toBe(1);
+
+    const stanceRes = await emitAck<{ ok: boolean }>(phone1, 'player:submit_debate_stance', {
+      roomCode,
+      kind: 'veto',
+      targetPlayerId: join2.playerId,
+    });
+    expect(stanceRes.ok).toBe(true);
+    await waitForCondition(
+      () => hostState!.debateStances[join1.playerId]?.kind === 'veto' &&
+        hostState!.debateStances[join1.playerId]?.targetPlayerName === 'Sarah',
+    );
+
+    await emitAck(phone2Reconnected, 'player:send_reaction', { roomCode, reaction: 'popcorn' });
+    await waitForCondition(() => reactions.some((r) => r.reaction === 'popcorn' && r.playerName === 'Sarah'));
+
+    // 11. CEO_VOTE: Equity-weighted Board CEO election
     await emitAck(host, 'host:advance_phase', { roomCode });
     await waitForCondition(() => hostState?.phase === 'CEO_VOTE');
     const candidateId = hostState!.winningStartup!.founderId;
@@ -258,7 +308,7 @@ describe('Bridge of Angels — Full 11-Phase Socket.IO E2E Integration', () => {
     await waitForCondition(() => hostState!.ceoVotesCastTenths === 1000);
     expect(hostState!.ceoVotesCastPercent).toBe(100);
 
-    // 11. FINAL_RESULTS: Series A Press Release
+    // 12. FINAL_RESULTS: Series A Press Release
     await emitAck(host, 'host:advance_phase', { roomCode });
     await waitForCondition(() => hostState?.phase === 'FINAL_RESULTS');
     const outcome = hostState!.finalOutcome!;
@@ -279,5 +329,7 @@ describe('Bridge of Angels — Full 11-Phase Socket.IO E2E Integration', () => {
     await waitForCondition(() => hostState?.phase === 'LOBBY');
     expect(hostState!.roundNumber).toBe(2);
     expect(hostState!.totalPlayers).toBe(7);
+    expect(hostState!.guessHighlights).toBeNull();
+    expect(Object.keys(hostState!.debateStances)).toHaveLength(0);
   });
 });

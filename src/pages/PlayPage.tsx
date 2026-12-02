@@ -2,7 +2,14 @@ import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } 
 import { motion } from 'framer-motion';
 import { ArrowLeft } from 'lucide-react';
 import type { Socket } from 'socket.io-client';
-import type { PitchTimerState, PlayerRoomView, ReactionType, SectorId } from '@shared/types';
+import type {
+  DebateStanceKind,
+  DebateTimerState,
+  PitchTimerState,
+  PlayerRoomView,
+  ReactionType,
+  SectorId,
+} from '@shared/types';
 import { useI18n } from '../lib/i18nContext';
 import {
   apiUrl,
@@ -222,6 +229,9 @@ export const PlayPage = React.forwardRef<PlayControllerHandle, PlayPageProps>(
       socket.on('room:player_state', (next: PlayerRoomView) => applyPlayerState(next));
       socket.on('pitch:timer_tick', (tick: PitchTimerState) => {
         setState((prev) => (prev ? { ...prev, pitchTimer: tick } : prev));
+      });
+      socket.on('debate:timer_tick', (tick: DebateTimerState) => {
+        setState((prev) => (prev ? { ...prev, debateTimer: tick } : prev));
       });
 
       if (socket.connected) onConnect();
@@ -445,6 +455,14 @@ export const PlayPage = React.forwardRef<PlayControllerHandle, PlayPageProps>(
                   await sendPlayerCommand('player:submit_pitch_ranking', {
                     roomCode: state.roomCode,
                     orderedStartupIds,
+                  });
+                }}
+                onSubmitDebateStance={async (kind: DebateStanceKind, targetPlayerId?: string) => {
+                  sfx.tick();
+                  await sendPlayerCommand('player:submit_debate_stance', {
+                    roomCode: state.roomCode,
+                    kind,
+                    targetPlayerId,
                   });
                 }}
                 onSubmitCeoVote={async (candidatePlayerId) => {

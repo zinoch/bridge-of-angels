@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Award,
@@ -6,9 +6,12 @@ import {
   ChevronLeft,
   ChevronRight,
   Crown,
+  Dices,
+  Download,
   Gift,
   HandHeart,
   Landmark,
+  Megaphone,
   Mic,
   Palette,
   Pause,
@@ -17,20 +20,26 @@ import {
   ShieldAlert,
   Sparkles,
   Vote,
+  X,
 } from 'lucide-react';
 import {
   PITCH_DURATION_OPTIONS,
+  type DebateControlPayload,
   type HostRoomView,
   type PitchControlPayload,
   type PitchDurationOption,
 } from '@shared/types';
 import { useI18n } from '../../lib/i18nContext';
 import { sfx } from '../../lib/audio';
+import { exportPressReleaseCardPng } from '../../lib/pressCardExport';
 import { BrandLogoView } from '../shared/BrandLogoView';
+import { AngelAvatarBadge } from '../shared/AngelAvatarBadge';
 
 interface HostLateStagesProps {
   state: HostRoomView;
   onPitchControl: (payload: Omit<PitchControlPayload, 'roomCode'>) => void;
+  onDrawVcQuestion: (clear?: boolean) => void;
+  onDebateControl: (payload: Omit<DebateControlPayload, 'roomCode'>) => void;
   onAdvancePhase: () => void;
   onPlayAgain: () => void;
 }
@@ -44,11 +53,15 @@ function formatClock(sec: number): string {
 export const HostLateStages: React.FC<HostLateStagesProps> = ({
   state,
   onPitchControl,
+  onDrawVcQuestion,
+  onDebateControl,
   onAdvancePhase,
   onPlayAgain,
 }) => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const prevRemRef = useRef<number>(state.pitchTimer.remainingSeconds);
+  const prevDebateRemRef = useRef<number>(state.debateTimer.remainingSeconds);
+  const [downloadingCard, setDownloadingCard] = useState(false);
 
   useEffect(() => {
     if (state.phase !== 'PITCHING') return;
@@ -68,6 +81,23 @@ export const HostLateStages: React.FC<HostLateStagesProps> = ({
       sfx.buzzer();
     }
   }, [state.phase, state.pitchTimer.remainingSeconds, state.pitchTimer.running]);
+
+  useEffect(() => {
+    if (state.phase !== 'BOARD_DEBATE') return;
+    const rem = state.debateTimer.remainingSeconds;
+    const prev = prevDebateRemRef.current;
+    prevDebateRemRef.current = rem;
+
+    if (state.debateTimer.running && rem === 10 && prev === 11) {
+      sfx.warning30s();
+    } else if (state.debateTimer.running && rem > 0 && rem < prev) {
+      if (rem <= 5) {
+        sfx.tickTock(rem % 2 === 0);
+      }
+    } else if (rem === 0 && prev > 0) {
+      sfx.buzzer();
+    }
+  }, [state.phase, state.debateTimer.remainingSeconds, state.debateTimer.running]);
 
   // 7. PITCHING
   if (state.phase === 'PITCHING') {
@@ -113,11 +143,71 @@ export const HostLateStages: React.FC<HostLateStagesProps> = ({
                   )}
                   <div className="pt-1 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#ffffff] border border-[rgba(28,25,23,0.08)] text-xs font-semibold text-[#1c1917]">
                     <Briefcase className="w-3.5 h-3.5 text-[#d96b43]" />
-                    창업자 · {current.founderName}
+                    {locale === 'ko' ? '창업자' : 'Founder'} · {current.founderName}
                   </div>
                 </div>
               </div>
             )}
+
+            {/* VC Wildcard Q&A Ice-Breaker Card */}
+            <div className="pt-2 border-t border-[rgba(28,25,23,0.07)]">
+              {state.activeVcQuestion ? (
+                <motion.div
+                  key={state.activeVcQuestion.ko}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="rounded-xl bg-[#faf3e6] border border-[#c8963e]/40 p-3.5 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#a87b2d]">
+                      <Dices className="w-3.5 h-3.5 text-[#d96b43]" />
+                      {t.pitching.vcQuestionBadge}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sfx.tick();
+                          onDrawVcQuestion(false);
+                        }}
+                        className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white border border-[rgba(28,25,23,0.1)] text-[#1c1917] hover:border-[#d96b43] cursor-pointer"
+                      >
+                        {t.pitching.vcQuestionNext}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t.pitching.vcQuestionClear}
+                        onClick={() => {
+                          sfx.tick();
+                          onDrawVcQuestion(true);
+                        }}
+                        className="p-1 rounded-lg bg-white border border-[rgba(28,25,23,0.1)] text-[#6e675f] hover:text-[#d96b43] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <p className="font-editorial text-sm sm:text-[15px] font-bold text-[#1c1917] leading-snug">
+                    “{locale === 'ko' ? state.activeVcQuestion.ko : state.activeVcQuestion.en}”
+                  </p>
+                </motion.div>
+              ) : (
+                <div className="flex justify-end">
+                  <button
+                    id="pitch-vc-question-btn"
+                    type="button"
+                    onClick={() => {
+                      sfx.joinChime();
+                      onDrawVcQuestion(false);
+                    }}
+                    className="rounded-xl px-3.5 py-2 bg-white border border-[#c8963e]/40 hover:border-[#d96b43] text-xs font-semibold text-[#1c1917] inline-flex items-center gap-1.5 transition cursor-pointer"
+                  >
+                    <Dices className="w-3.5 h-3.5 text-[#d96b43]" />
+                    {t.pitching.vcQuestionBtn}
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Right 5 cols: Minimal Timer Console */}
@@ -470,7 +560,294 @@ export const HostLateStages: React.FC<HostLateStagesProps> = ({
     );
   }
 
-  // 10. CEO_VOTE
+  // 10. BOARD_DEBATE (30s Boardroom CEO Pitch)
+  if (state.phase === 'BOARD_DEBATE') {
+    const timer = state.debateTimer;
+    const capMap = new Map(state.capTable.map((c) => [c.playerId, c]));
+    const playerMap = new Map(state.players.map((p) => [p.id, p]));
+    const orderedIds =
+      timer.speakerOrder.length > 0
+        ? timer.speakerOrder
+        : state.capTable.map((c) => c.playerId);
+    const currentId = timer.currentSpeakerId ?? orderedIds[0] ?? null;
+    const currentCap = currentId ? capMap.get(currentId) : undefined;
+    const currentPlayer = currentId ? playerMap.get(currentId) : undefined;
+    const currentStance = currentId ? state.debateStances[currentId] : undefined;
+    const winning = state.winningStartup;
+
+    const isUrgent = timer.remainingSeconds <= 10 && timer.remainingSeconds > 0;
+    const isOver = timer.remainingSeconds === 0;
+    const progressPct =
+      timer.durationSeconds > 0
+        ? Math.min(100, Math.max(0, (timer.remainingSeconds / timer.durationSeconds) * 100))
+        : 0;
+
+    return (
+      <div className="space-y-4">
+        {winning && (
+          <div className="boardroom-panel rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 border-[#c8963e]/30">
+            <div className="flex items-center gap-3 min-w-0">
+              <BrandLogoView src={winning.logoDataUrl} alt={winning.name} className="w-11 h-8 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold text-[#a87b2d]">
+                  {t.final.appointedCeo(winning.name)}
+                </p>
+                <p className="text-xs text-[#6e675f] truncate">
+                  {t.final.originalFounder}: <strong className="text-[#1c1917]">{winning.founderName}</strong>
+                </p>
+              </div>
+            </div>
+            <span className="text-[11px] font-medium text-[#6e675f]">{t.debate.orderNote}</span>
+          </div>
+        )}
+
+        <div className="boardroom-panel rounded-xl p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+          {/* Left 7 cols: Speaker Spotlight + Live Stance + Ice-Breaker Prompts */}
+          <div className="lg:col-span-7 rounded-xl bg-[#faf8f5] border border-[rgba(28,25,23,0.08)] p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-[#d96b43]/15 text-[#d96b43]">
+                <Megaphone className="w-3.5 h-3.5" />
+                {t.debate.stageBadge}
+              </span>
+              <span className="font-mono-tabular text-xs font-semibold text-[#6e675f]">
+                {timer.currentIndex + 1} / {Math.max(1, timer.totalSpeakers)}
+              </span>
+            </div>
+
+            {currentCap && (
+              <div className="flex flex-col sm:flex-row items-center gap-4">
+                <AngelAvatarBadge
+                  name={currentCap.playerName}
+                  seed={currentPlayer?.joinedOrder ?? currentCap.boardRank}
+                  isBot={currentCap.isBot}
+                  size="lg"
+                />
+                <div className="space-y-1.5 text-center sm:text-left min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5">
+                    <span className="font-mono-tabular text-xs font-bold px-2 py-0.5 rounded-lg bg-white border border-[rgba(28,25,23,0.1)] text-[#1c1917]">
+                      #{currentCap.boardRank}
+                    </span>
+                    <span className="font-mono-tabular text-xs font-bold px-2 py-0.5 rounded-lg bg-[#c8963e]/15 text-[#a87b2d]">
+                      {currentCap.equityPercent.toFixed(1)}% {t.board.votingPower}
+                    </span>
+                    {currentCap.isChairman && (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-[#c8963e] text-white">
+                        {t.ceo.chairmanBadge}
+                      </span>
+                    )}
+                    {currentCap.isFounder && (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-[#d96b43]/15 text-[#d96b43]">
+                        {t.ceo.founderBadge}
+                      </span>
+                    )}
+                  </div>
+                  <h2 id="debate-speaker-name" className="font-editorial text-3xl font-extrabold text-[#1c1917] leading-tight">
+                    {currentCap.playerName}
+                  </h2>
+                </div>
+              </div>
+            )}
+
+            {/* Live Stance Breaking Ticker (when speaker taps stance on their phone) */}
+            {currentStance ? (
+              <motion.div
+                key={`${currentStance.speakerId}-${currentStance.timestamp}`}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                className={`rounded-xl p-4 border space-y-1 ${
+                  currentStance.kind === 'veto'
+                    ? 'bg-[#d96b43]/10 border-[#d96b43]/35'
+                    : 'bg-[#faf3e6] border-[#c8963e]/40'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#a87b2d]">
+                  <span>{t.debate.stanceLabels[currentStance.kind].emoji}</span>
+                  <span>{t.debate.stanceLabels[currentStance.kind].label}</span>
+                </span>
+                <p
+                  id="debate-stance-headline"
+                  className="font-editorial text-base sm:text-lg font-extrabold text-[#1c1917] leading-snug"
+                >
+                  {t.debate.stanceHeadline(
+                    currentStance.kind,
+                    currentStance.speakerName,
+                    currentStance.targetPlayerName,
+                  )}
+                </p>
+              </motion.div>
+            ) : (
+              <div className="space-y-2 pt-1 border-t border-[rgba(28,25,23,0.06)]">
+                <p className="text-[11px] font-bold text-[#6e675f]">{t.debate.promptGuideTitle}</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {t.debate.prompts.map((prompt, i) => (
+                    <div
+                      key={i}
+                      className="rounded-xl bg-white border border-[rgba(28,25,23,0.07)] px-3 py-2 text-xs font-medium text-[#4a443d]"
+                    >
+                      “{prompt}”
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Right 5 cols: 30s Countdown Console */}
+          <div className="lg:col-span-5 space-y-3">
+            <div className="rounded-xl bg-[#faf8f5] border border-[rgba(28,25,23,0.08)] p-5 text-center space-y-3">
+              <div
+                id="debate-timer-clock"
+                className={`font-mono-tabular text-6xl font-bold tracking-tight ${
+                  isOver
+                    ? 'text-[#d96b43]'
+                    : isUrgent
+                      ? 'text-[#a87b2d]'
+                      : 'text-[#1c1917]'
+                }`}
+              >
+                {formatClock(timer.remainingSeconds)}
+              </div>
+
+              <div className="h-1.5 rounded-full bg-[#ffffff] overflow-hidden">
+                <div
+                  className={`h-full transition-all duration-500 ${
+                    isOver || isUrgent ? 'bg-[#d96b43]' : 'bg-[#c8963e]'
+                  }`}
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+
+              {isOver && <p className="text-xs font-bold text-[#d96b43]">{t.debate.timeUp}</p>}
+              {isUrgent && (
+                <p className="text-xs font-bold text-[#a87b2d]">{t.debate.tenSecWarning}</p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                id="debate-toggle-btn"
+                type="button"
+                onClick={() => {
+                  sfx.tick();
+                  onDebateControl({ action: timer.running ? 'pause' : 'start' });
+                }}
+                className={`${timer.running ? 'btn-sand' : 'btn-terracotta'} py-2.5 px-3 text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer col-span-2`}
+              >
+                {timer.running ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-current" />}
+                {timer.running ? t.pitching.pause : t.pitching.start}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.tick();
+                  onDebateControl({ action: 'reset' });
+                }}
+                className="rounded-xl py-2.5 px-3 bg-[#faf8f5] border border-[rgba(28,25,23,0.1)] text-sm font-semibold text-[#1c1917] inline-flex items-center justify-center gap-1 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                {t.pitching.reset}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5">
+              {([-10, 15, 30] as const).map((delta) => (
+                <button
+                  key={delta}
+                  type="button"
+                  onClick={() => {
+                    sfx.tick();
+                    onDebateControl({ action: 'adjust', deltaSeconds: delta });
+                  }}
+                  className="font-mono-tabular rounded-xl py-2 bg-[#faf8f5] border border-[rgba(28,25,23,0.08)] hover:border-[#d96b43] text-xs font-semibold text-[#1c1917] cursor-pointer"
+                >
+                  {delta > 0 ? `+${delta}s` : `${delta}s`}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={timer.currentIndex <= 0}
+                onClick={() => {
+                  sfx.tick();
+                  onDebateControl({ action: 'prev' });
+                }}
+                className="rounded-xl py-2 bg-[#faf8f5] border border-[rgba(28,25,23,0.1)] text-xs font-semibold text-[#1c1917] inline-flex items-center justify-center gap-1 disabled:opacity-30 cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                {t.debate.prevSpeaker}
+              </button>
+              <button
+                id="debate-next-speaker-btn"
+                type="button"
+                disabled={timer.currentIndex >= timer.totalSpeakers - 1}
+                onClick={() => {
+                  sfx.tick();
+                  onDebateControl({ action: 'next' });
+                }}
+                className="rounded-xl py-2 bg-[#faf8f5] border border-[rgba(28,25,23,0.1)] text-xs font-semibold text-[#1c1917] inline-flex items-center justify-center gap-1 disabled:opacity-30 cursor-pointer"
+              >
+                {t.debate.nextSpeaker}
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Speaker Queue Chips + Advance to CEO Vote */}
+        <div className="boardroom-panel rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {orderedIds.map((pid, idx) => {
+              const c = capMap.get(pid);
+              const stance = state.debateStances[pid];
+              if (!c) return null;
+              return (
+                <button
+                  key={pid}
+                  type="button"
+                  onClick={() => {
+                    sfx.tick();
+                    onDebateControl({ action: 'goto', index: idx });
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer inline-flex items-center gap-1.5 ${
+                    idx === timer.currentIndex
+                      ? 'bg-[#d96b43] text-white border-[#d96b43]'
+                      : 'bg-[#faf8f5] text-[#6e675f] border-[rgba(28,25,23,0.08)] hover:text-[#1c1917] hover:border-[rgba(217,107,67,0.4)]'
+                  }`}
+                >
+                  <span className="font-mono-tabular opacity-75">{idx + 1}.</span>
+                  <span>{c.playerName}</span>
+                  <span className="font-mono-tabular text-[10px] opacity-80">
+                    {c.equityPercent.toFixed(1)}%
+                  </span>
+                  {stance && (
+                    <span title={t.debate.stanceLabels[stance.kind].label}>
+                      {t.debate.stanceLabels[stance.kind].emoji}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            id="host-advance-btn"
+            type="button"
+            onClick={() => {
+              sfx.phaseAdvance();
+              onAdvancePhase();
+            }}
+            className="btn-terracotta px-5 py-2.5 text-sm cursor-pointer"
+          >
+            {t.debate.proceedToCeoVote} →
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // 11. CEO_VOTE
   if (state.phase === 'CEO_VOTE') {
     const winningBrand = state.winningStartup?.name ?? 'Venture';
     const allCast = state.ceoVotesCastTenths >= 1000;
@@ -835,7 +1212,26 @@ export const HostLateStages: React.FC<HostLateStagesProps> = ({
         </div>
       </div>
 
-      <div className="flex justify-center pt-1">
+      <div className="flex flex-wrap justify-center gap-3 pt-1">
+        <button
+          id="download-press-card-btn"
+          type="button"
+          disabled={downloadingCard}
+          onClick={async () => {
+            sfx.tick();
+            setDownloadingCard(true);
+            try {
+              await exportPressReleaseCardPng(outcome, locale);
+            } finally {
+              setDownloadingCard(false);
+            }
+          }}
+          className="rounded-xl px-6 py-3.5 bg-white border border-[#c8963e]/45 hover:border-[#d96b43] text-sm font-bold text-[#1c1917] inline-flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
+        >
+          <Download className="w-4 h-4 text-[#d96b43]" />
+          {downloadingCard ? t.final.downloadingCard : t.final.downloadCardBtn}
+        </button>
+
         <button
           id="play-again-btn"
           type="button"

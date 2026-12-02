@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { Server as SocketIOServer } from 'socket.io';
 import type {
+  DebateControlPayload,
+  DebateStanceKind,
   PitchControlPayload,
   PitchDurationOption,
   ReactionType,
@@ -31,9 +33,12 @@ export interface AppServerOptions {
 
 const HOST_EVENTS = new Set([
   'host:add_demo_bots',
+  'host:kick_player',
   'host:set_pitch_duration',
   'host:advance_phase',
   'host:pitch_control',
+  'host:draw_vc_question',
+  'host:debate_control',
   'host:play_again',
 ]);
 
@@ -62,6 +67,9 @@ export function createAppServer(options?: AppServerOptions): AppServerInstance {
       emitPitchTick: (roomCode, state) => {
         io.to(`room:${roomCode}`).emit('pitch:timer_tick', state);
       },
+      emitDebateTick: (roomCode, state) => {
+        io.to(`room:${roomCode}`).emit('debate:timer_tick', state);
+      },
       emitReaction: (roomCode, reaction) => {
         io.to(`room:${roomCode}`).emit('pitch:reaction', reaction);
       },
@@ -85,12 +93,18 @@ export function createAppServer(options?: AppServerOptions): AppServerInstance {
           : roomManager.attachHostReadOnlyOrTakeover(roomCode, callerId);
       case 'host:add_demo_bots':
         return roomManager.addDemoBots(roomCode, Number(p.count ?? 5));
+      case 'host:kick_player':
+        return roomManager.kickPlayer(roomCode, String(p.playerId ?? ''));
       case 'host:set_pitch_duration':
         return roomManager.setPitchDuration(roomCode, Number(p.seconds ?? 120) as PitchDurationOption);
       case 'host:advance_phase':
         return roomManager.advancePhase(roomCode);
       case 'host:pitch_control':
         return roomManager.controlPitch(p as unknown as PitchControlPayload);
+      case 'host:draw_vc_question':
+        return roomManager.drawVcQuestion(roomCode, Boolean(p.clear));
+      case 'host:debate_control':
+        return roomManager.controlDebate(p as unknown as DebateControlPayload);
       case 'host:play_again':
         return roomManager.playAgain(roomCode);
       case 'player:join':
@@ -111,6 +125,11 @@ export function createAppServer(options?: AppServerOptions): AppServerInstance {
         return roomManager.sendReaction(roomCode, callerId, p.reaction as ReactionType);
       case 'player:submit_pitch_ranking':
         return roomManager.submitPitchRanking(roomCode, callerId, (p.orderedStartupIds as string[]) ?? []);
+      case 'player:submit_debate_stance':
+        return roomManager.submitDebateStance(roomCode, callerId, {
+          kind: p.kind as DebateStanceKind,
+          targetPlayerId: p.targetPlayerId ? String(p.targetPlayerId) : undefined,
+        });
       case 'player:submit_ceo_vote':
         return roomManager.submitCeoVote(roomCode, callerId, String(p.candidatePlayerId ?? ''));
       default:
@@ -207,6 +226,7 @@ export function createAppServer(options?: AppServerOptions): AppServerInstance {
     bind('player:submit_guesses');
     bind('player:send_reaction');
     bind('player:submit_pitch_ranking');
+    bind('player:submit_debate_stance');
     bind('player:submit_ceo_vote');
 
     socket.on('disconnect', () => {

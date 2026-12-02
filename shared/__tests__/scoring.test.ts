@@ -4,6 +4,7 @@ import {
   computeBoardCapTable,
   computeCeoElection,
   computeConsensusAccuracy,
+  computeGuessHighlights,
   computeGuessLeaderboard,
   computeMentorAndAuditor,
   computeStartupBordaScores,
@@ -370,5 +371,34 @@ describe('CEO Equity-Weighted Election, Chairman Casting Vote & Governance Arche
     expect(auditor!.scoreGivenToCeo).toBe(0);
     expect(auditor!.playerId).not.toBe('p1');
     expect(auditor!.playerId).not.toBe('p3');
+  });
+
+  it('computes Due Diligence ice-breaker highlights (Stealth Master, Open Book, Funniest Mix-Up)', () => {
+    const players = makePlayers(4);
+    const startups = makeStartups(players);
+    // s1 (p1): nobody guesses correctly -> everyone thinks it belongs to p2 (3 wrong votes!)
+    // s2 (p2): everyone guesses correctly (3/3)
+    const guesses: Record<string, Record<string, string>> = {
+      p1: { s2: 'p2', s3: 'p3', s4: 'p4' },
+      p2: { s1: 'p2', s3: 'p4', s4: 'p3' },
+      p3: { s1: 'p2', s2: 'p2', s4: 'p4' },
+      p4: { s1: 'p2', s2: 'p2', s3: 'p3' },
+    };
+
+    const hl = computeGuessHighlights(players, startups, guesses);
+    expect(hl.masterOfDisguise?.startupId).toBe('s1');
+    expect(hl.masterOfDisguise?.correctGuessCount).toBe(0);
+    expect(hl.masterOfDisguise?.totalGuessers).toBe(3);
+
+    expect(hl.mostTransparent?.startupId).toBe('s2');
+    expect(hl.mostTransparent?.correctGuessCount).toBe(3);
+    expect(hl.mostTransparent?.totalGuessers).toBe(3);
+
+    expect(hl.funniestMixup).toEqual({
+      startupName: 'Venture 1',
+      ownerLabel: 'Angel 1',
+      mistakenForName: 'Angel 2',
+      votesCount: 3,
+    });
   });
 });
