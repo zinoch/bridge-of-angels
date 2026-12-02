@@ -1,0 +1,279 @@
+@import "tailwindcss";
+
+/*
+ * Bridge of Angels — Apple Ultra-Modern × Claude Warm Light Design System
+ * Light theme ONLY. Two fonts ONLY: Pretendard (UI) + JetBrains Mono (numbers, timers, deal codes, % equity).
+ */
+:root {
+  /* Surfaces */
+  --bg-canvas: #faf8f5; /* warm oatmeal ivory — host boardroom canvas */
+  --bg-card: #ffffff; /* ceramic card */
+  --bg-linen: #f3efe8; /* /play controller warm linen paper */
+  --line: rgba(28, 25, 23, 0.08);
+  --line-strong: rgba(28, 25, 23, 0.14);
+  --shadow-card: 0 12px 32px -8px rgba(28, 25, 23, 0.06);
+  --shadow-lift: 0 20px 44px -12px rgba(28, 25, 23, 0.14);
+
+  /* Ink */
+  --ink: #1c1917; /* deep warm charcoal */
+  --ink-2: #6e675f; /* warm slate */
+
+  /* Accents */
+  --accent: #d96b43; /* Claude terracotta coral */
+  --accent-hover: #cf5f37;
+  --accent-glow: 0 8px 20px rgba(217, 107, 67, 0.25);
+  --gold: #c8963e; /* champagne brass — Board Chair & Winner only */
+  --gold-ink: #a87b2d; /* same hue, darkened for small-text legibility on white */
+
+  --font-sans: 'Pretendard Variable', 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  font-family: var(--font-sans);
+  letter-spacing: -0.025em;
+  color: var(--ink);
+  background: var(--bg-canvas);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  letter-spacing: inherit;
+}
+
+/* Display heading: Pretendard ExtraBold, tight tracking */
+.font-editorial {
+  font-family: var(--font-sans);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+/* Strictly for numbers, timers, deal codes and % equity */
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+/* Host boardroom canvas with ambient terracotta peach + champagne glow */
+.stage-backdrop,
+.canvas-ambient {
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(ellipse 70% 45% at 50% -10%, rgba(217, 107, 67, 0.09), transparent 70%),
+    radial-gradient(ellipse 45% 40% at 100% 0%, rgba(212, 163, 89, 0.1), transparent 70%),
+    radial-gradient(ellipse 40% 35% at 0% 100%, rgba(212, 163, 89, 0.06), transparent 70%);
+  color: var(--ink);
+}
+
+/* /play controller — warm linen paper */
+.phone-backdrop {
+  background-color: var(--bg-linen);
+  color: var(--ink);
+}
+
+/* Ceramic card */
+.boardroom-panel,
+.ceramic-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
+}
+
+/* Logo / showcase card */
+.venture-card {
+  background-color: var(--bg-card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
+}
+
+/* Primary terracotta CTA */
+.btn-terracotta {
+  background-color: var(--accent);
+  color: #ffffff;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  font-weight: 700;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.btn-terracotta:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+  box-shadow: var(--accent-glow);
+  transform: translateY(-1px);
+}
+
+.btn-terracotta:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.btn-terracotta:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Champagne gold CTA (Chairman / winner moments) */
+.btn-sand {
+  background-color: var(--gold);
+  color: #ffffff;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  font-weight: 700;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.btn-sand:hover:not(:disabled) {
+  filter: brightness(1.04);
+  box-shadow: 0 8px 20px rgba(200, 150, 62, 0.28);
+  transform: translateY(-1px);
+}
+
+.btn-sand:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.btn-sand:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Quiet secondary button */
+.btn-ghost {
+  background-color: var(--bg-card);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  font-weight: 600;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  border-color: rgba(217, 107, 67, 0.45);
+  box-shadow: 0 6px 16px -6px rgba(28, 25, 23, 0.12);
+}
+
+.btn-ghost:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.interactive-card {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease,
+    box-shadow 220ms ease;
+}
+
+.interactive-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(217, 107, 67, 0.4);
+  box-shadow: var(--shadow-lift);
+}
+
+/* Titanium-light iPhone frame for /sim */
+.iphone-bezel {
+  border: 8px solid #e7e2da;
+  box-shadow:
+    0 0 0 1px rgba(28, 25, 23, 0.1),
+    0 0 0 9px #fbfaf8 inset,
+    0 30px 60px -18px rgba(28, 25, 23, 0.28);
+}
+
+/* Live status dot */
+@keyframes livePulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(52, 168, 83, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(52, 168, 83, 0);
+  }
+}
+
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #34a853;
+  animation: livePulse 1.8s ease-in-out infinite;
+}
+
+/* Floating pitch reaction toast */
+@keyframes floatReaction {
+  0% {
+    opacity: 0;
+    transform: translateY(20px) scale(0.92);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(0px) scale(1);
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(-56px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-86px) scale(0.96);
+  }
+}
+
+.reaction-float {
+  animation: floatReaction 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.touch-target {
+  min-height: 48px;
+}
+
+/* Drawing surface: never scroll / zoom the page while sketching */
+.draw-surface {
+  touch-action: none;
+  overscroll-behavior: contain;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+::selection {
+  background: rgba(217, 107, 67, 0.2);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(28, 25, 23, 0.14);
+  border-radius: 999px;
+}
