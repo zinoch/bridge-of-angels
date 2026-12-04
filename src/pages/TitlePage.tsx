@@ -20,7 +20,8 @@ export const TitlePage: React.FC<TitlePageProps> = ({ onNavigate }) => {
   const [showGuide, setShowGuide] = useState(false);
 
   useEffect(() => {
-    sfx.setBgmMood('garage');
+    const isLargeScreen = typeof window !== 'undefined' && window.innerWidth >= 768;
+    sfx.setBgmMood(isLargeScreen ? 'garage' : 'off');
   }, []);
 
   const [leadMain, leadSub] = t.hero.lead.split(' — ');
@@ -69,12 +70,14 @@ export const TitlePage: React.FC<TitlePageProps> = ({ onNavigate }) => {
   return (
     <div className="canvas-ambient min-h-screen flex flex-col">
       {/* Compact Header */}
-      <div className="w-full max-w-6xl mx-auto px-5 sm:px-8 pt-4 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+      <div className="w-full max-w-6xl mx-auto px-4 sm:px-8 pt-4 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <BrandEmblem size={26} />
-          <span className="font-editorial text-[14px] text-[#1c1917]">{t.appName}</span>
+          <span className="font-editorial text-[13.5px] sm:text-[14px] text-[#1c1917] whitespace-nowrap truncate">
+            {t.appName}
+          </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             id="title-guide-btn"
             type="button"
@@ -82,13 +85,13 @@ export const TitlePage: React.FC<TitlePageProps> = ({ onNavigate }) => {
               sfx.tick();
               setShowGuide(true);
             }}
-            className="btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 text-xs cursor-pointer"
+            className="btn-ghost inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <BookOpen className="w-3.5 h-3.5 text-[#d96b43]" />
+            <BookOpen className="w-3.5 h-3.5 text-[#d96b43] shrink-0" />
             <span className="hidden sm:inline">{t.hero.guideToggle}</span>
-            <span className="sm:hidden">{locale === 'ko' ? '규칙·선물' : 'Rules'}</span>
+            <span className="sm:hidden">{locale === 'ko' ? '규칙' : 'Rules'}</span>
           </button>
-          <ControlsBar variant="stage" />
+          <ControlsBar variant="stage" hideAudioOnMobile />
         </div>
       </div>
 

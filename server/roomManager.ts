@@ -1103,7 +1103,7 @@ export class RoomManager {
             timestamp: Date.now(),
           };
           this.broadcastRoom(room);
-        }, this.botDelayMs + idx * Math.min(350, this.botDelayMs));
+        }, this.botDelayMs > 100 ? 1000 + idx * 1350 : this.botDelayMs + idx * Math.min(350, this.botDelayMs));
 
         schedule(() => {
           if (room.phase !== 'BOARD_DEBATE') return;

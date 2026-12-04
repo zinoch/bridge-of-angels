@@ -5,6 +5,7 @@ import type { Socket } from 'socket.io-client';
 import {
   GAME_PHASE_ORDER,
   type DebateControlPayload,
+  type DebateStanceEntry,
   type DebateTimerState,
   type GamePhase,
   type HostRoomView,
@@ -64,6 +65,7 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
     const [conn, setConn] = useState<ConnectionStatus>('connecting');
     const [initError, setInitError] = useState<string | null>(null);
     const [reactions, setReactions] = useState<PitchReactionEvent[]>([]);
+    const [stanceToasts, setStanceToasts] = useState<DebateStanceEntry[]>([]);
     const [curtain, setCurtain] = useState<{ visible: boolean; phaseNum: number; phase: GamePhase } | null>(
       null,
     );
@@ -73,6 +75,7 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
     const prevPhaseRef = useRef<GamePhase | null>(null);
     const initializingRef = useRef<boolean>(false);
     const seenReactionIdsRef = useRef<Set<string>>(new Set());
+    const seenStanceKeysRef = useRef<Set<string>>(new Set());
     const onRoomReadyRef = useRef(onRoomReady);
     onRoomReadyRef.current = onRoomReady;
     const onStateChangeRef = useRef(onStateChange);
@@ -100,6 +103,25 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
       }, 2600);
     }, []);
 
+    const showStanceToast = useCallback((stance: DebateStanceEntry) => {
+      const key = `${stance.speakerId}:${stance.timestamp}`;
+      if (seenStanceKeysRef.current.has(key)) return;
+      seenStanceKeysRef.current.add(key);
+      if (seenStanceKeysRef.current.size > 120) {
+        seenStanceKeysRef.current = new Set([...seenStanceKeysRef.current].slice(-60));
+      }
+      sfx.reactionPop();
+      setStanceToasts((prev) => [
+        ...prev.filter((s) => s.speakerId !== stance.speakerId).slice(-2),
+        stance,
+      ]);
+      setTimeout(() => {
+        setStanceToasts((prev) =>
+          prev.filter((item) => `${item.speakerId}:${item.timestamp}` !== key),
+        );
+      }, 4500);
+    }, []);
+
     const triggerCurtain = useCallback((phase: GamePhase) => {
       const num = GAME_PHASE_ORDER.indexOf(phase) + 1;
       sfx.spotlightBoom?.();
@@ -113,12 +135,25 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
       (next: HostRoomView) => {
         const prevPhase = prevPhaseRef.current;
         if (prevPhase && prevPhase !== next.phase) {
-          if (prevPhase === 'PITCHING' || prevPhase === 'BOARD_DEBATE') setReactions([]);
+          if (prevPhase === 'PITCHING' || prevPhase === 'BOARD_DEBATE') {
+            setReactions([]);
+            setStanceToasts([]);
+          }
+          if (next.phase === 'BOARD_DEBATE') {
+            seenStanceKeysRef.current.clear();
+          }
           triggerCurtain(next.phase);
         }
         // HTTP fallback path: render reactions carried in the state snapshot
         if (httpModeRef.current && next.recentReactions?.length) {
           next.recentReactions.forEach(showReaction);
+        }
+        // Live breaking stance pop-ups whenever ANY board member declares/updates a stance
+        if (next.phase === 'BOARD_DEBATE' && next.debateStances) {
+          const entries = Object.values(next.debateStances).sort((a, b) => a.timestamp - b.timestamp);
+          for (const entry of entries) {
+            showStanceToast(entry);
+          }
         }
         prevPhaseRef.current = next.phase;
         stateRef.current = next;
@@ -127,7 +162,7 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
         onRoomReadyRef.current?.(next.roomCode);
         onStateChangeRef.current?.(next);
       },
-      [showReaction, triggerCurtain],
+      [showReaction, showStanceToast, triggerCurtain],
     );
 
     const sendHostCommand = useCallback(
@@ -517,7 +552,7 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
           )}
         </main>
 
-        <ReactionToastLayer reactions={reactions} />
+        <ReactionToastLayer reactions={reactions} stanceToasts={stanceToasts} />
       </div>
     );
   },

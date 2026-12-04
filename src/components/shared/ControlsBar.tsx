@@ -6,11 +6,14 @@ import { sfx } from '../../lib/audio';
 interface ControlsBarProps {
   variant?: 'stage' | 'phone';
   showSound?: boolean;
+  /** Hide BGM/SFX icons on <640px phones (used on TitlePage so mobile header stays crisp 1-line). */
+  hideAudioOnMobile?: boolean;
 }
 
 export const ControlsBar: React.FC<ControlsBarProps> = ({
   variant = 'stage',
   showSound = true,
+  hideAudioOnMobile = false,
 }) => {
   const { locale, toggleLocale, t } = useI18n();
   const [soundOn, setSoundOn] = useState(() => sfx.isEnabled());
@@ -46,15 +49,16 @@ export const ControlsBar: React.FC<ControlsBarProps> = ({
       : 'border border-[rgba(28,25,23,0.12)] bg-white text-[#1c1917] hover:border-[rgba(217,107,67,0.5)]';
 
   const bgmActive = soundOn && bgmOn;
+  const audioDisplayClass = hideAudioOnMobile ? 'hidden sm:inline-flex' : 'inline-flex';
 
   return (
-    <div className="flex items-center gap-1.5 sm:gap-2">
+    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
       {showSound && (
         <button
           id={`bgm-toggle-${variant}`}
           type="button"
           onClick={handleToggleBgm}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${baseClass}`}
+          className={`${audioDisplayClass} items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${baseClass}`}
           title={bgmActive ? t.nav.bgmOn : t.nav.bgmOff}
         >
           <Music
@@ -70,7 +74,7 @@ export const ControlsBar: React.FC<ControlsBarProps> = ({
           id={`sound-toggle-${variant}`}
           type="button"
           onClick={handleToggleSound}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${baseClass}`}
+          className={`${audioDisplayClass} items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${baseClass}`}
           title={soundOn ? t.nav.soundOn : t.nav.soundOff}
         >
           {soundOn ? (
@@ -88,7 +92,7 @@ export const ControlsBar: React.FC<ControlsBarProps> = ({
           sfx.tick();
           toggleLocale();
         }}
-        className={`inline-flex items-center rounded-xl px-2.5 sm:px-3 py-1.5 text-xs font-mono-tabular font-semibold tracking-wider transition cursor-pointer ${baseClass}`}
+        className={`inline-flex items-center rounded-xl px-2.5 sm:px-3 py-1.5 text-xs font-mono-tabular font-semibold tracking-wider whitespace-nowrap shrink-0 transition cursor-pointer ${baseClass}`}
         aria-label="Toggle KR / EN language"
       >
         <span className={locale === 'ko' ? 'text-[#d96b43]' : 'opacity-45'}>KR</span>
