@@ -195,13 +195,15 @@ textarea {
   box-shadow: var(--shadow-lift);
 }
 
-/* Titanium-light iPhone frame for /sim */
-.iphone-bezel {
-  border: 8px solid #e7e2da;
-  box-shadow:
-    0 0 0 1px rgba(28, 25, 23, 0.1),
-    0 0 0 9px #fbfaf8 inset,
-    0 30px 60px -18px rgba(28, 25, 23, 0.28);
+/* Titanium-light iPhone frame for /sim (desktop & iPad only — real phones render native full-bleed) */
+@media (min-width: 768px) {
+  .iphone-bezel {
+    border: 8px solid #e7e2da;
+    box-shadow:
+      0 0 0 1px rgba(28, 25, 23, 0.1),
+      0 0 0 9px #fbfaf8 inset,
+      0 30px 60px -18px rgba(28, 25, 23, 0.28);
+  }
 }
 
 /* Live status dot */

@@ -248,6 +248,11 @@ export interface Dictionary {
     newGame: string;
     preparing: string;
     rehearsalBadge: string;
+    mobileHint: string;
+    mobileTabPhone: string;
+    mobileTabHost: string;
+    addBotsShort: string;
+    advanceShort: string;
   };
   conn: {
     live: string;
@@ -690,6 +695,11 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       newGame: '새 게임 리셋',
       preparing: '리허설 보드룸을 세팅하는 중…',
       rehearsalBadge: '리허설',
+      mobileHint: '모바일 참가자 체험 모드 · 풀 2분할 리허설은 PC·아이패드에서 지원',
+      mobileTabPhone: '내 단말기',
+      mobileTabHost: '보드룸',
+      addBotsShort: '+5봇 합류',
+      advanceShort: '다음 단계',
     },
     conn: {
       live: '보드룸 연결됨',
@@ -1140,6 +1150,11 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       newGame: 'New Game',
       preparing: 'Setting up your rehearsal boardroom…',
       rehearsalBadge: 'Rehearsal',
+      mobileHint: 'Mobile Angel mode · Full split-screen rehearsal on PC & iPad',
+      mobileTabPhone: 'My Phone',
+      mobileTabHost: 'Boardroom',
+      addBotsShort: '+5 Bots',
+      advanceShort: 'Next',
     },
     conn: {
       live: 'Boardroom Live',
