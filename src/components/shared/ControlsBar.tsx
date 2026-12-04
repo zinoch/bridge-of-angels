@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Volume2, VolumeX } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Music, Volume2, VolumeX } from 'lucide-react';
 import { useI18n } from '../../lib/i18nContext';
 import { sfx } from '../../lib/audio';
 
@@ -14,11 +14,29 @@ export const ControlsBar: React.FC<ControlsBarProps> = ({
 }) => {
   const { locale, toggleLocale, t } = useI18n();
   const [soundOn, setSoundOn] = useState(() => sfx.isEnabled());
+  const [bgmOn, setBgmOn] = useState(() => sfx.isBgmEnabled());
+  const [bgmPlaying, setBgmPlaying] = useState(() => sfx.isBgmPlaying());
+
+  useEffect(() => {
+    return sfx.subscribe(() => {
+      setSoundOn(sfx.isEnabled());
+      setBgmOn(sfx.isBgmEnabled());
+      setBgmPlaying(sfx.isBgmPlaying());
+    });
+  }, []);
 
   const handleToggleSound = () => {
     const next = !soundOn;
     sfx.setEnabled(next);
-    setSoundOn(next);
+    if (next) sfx.tick();
+  };
+
+  const handleToggleBgm = () => {
+    const next = !bgmOn;
+    if (next && !soundOn) {
+      sfx.setEnabled(true);
+    }
+    sfx.setBgmEnabled(next);
     if (next) sfx.tick();
   };
 
@@ -27,14 +45,32 @@ export const ControlsBar: React.FC<ControlsBarProps> = ({
       ? 'border border-[rgba(28,25,23,0.1)] bg-[#ffffff] text-[#1c1917] hover:border-[rgba(217,107,67,0.5)]'
       : 'border border-[rgba(28,25,23,0.12)] bg-white text-[#1c1917] hover:border-[rgba(217,107,67,0.5)]';
 
+  const bgmActive = soundOn && bgmOn;
+
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1.5 sm:gap-2">
+      {showSound && (
+        <button
+          id={`bgm-toggle-${variant}`}
+          type="button"
+          onClick={handleToggleBgm}
+          className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${baseClass}`}
+          title={bgmActive ? t.nav.bgmOn : t.nav.bgmOff}
+        >
+          <Music
+            className={`w-3.5 h-3.5 ${
+              bgmActive ? 'text-[#d96b43]' : 'opacity-45'
+            } ${bgmPlaying ? 'animate-pulse' : ''}`}
+          />
+          <span className="hidden sm:inline">{bgmActive ? t.nav.bgmOn : t.nav.bgmOff}</span>
+        </button>
+      )}
       {showSound && (
         <button
           id={`sound-toggle-${variant}`}
           type="button"
           onClick={handleToggleSound}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${baseClass}`}
+          className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${baseClass}`}
           title={soundOn ? t.nav.soundOn : t.nav.soundOff}
         >
           {soundOn ? (
@@ -52,7 +88,7 @@ export const ControlsBar: React.FC<ControlsBarProps> = ({
           sfx.tick();
           toggleLocale();
         }}
-        className={`inline-flex items-center rounded-xl px-3 py-1.5 text-xs font-mono-tabular font-semibold tracking-wider transition cursor-pointer ${baseClass}`}
+        className={`inline-flex items-center rounded-xl px-2.5 sm:px-3 py-1.5 text-xs font-mono-tabular font-semibold tracking-wider transition cursor-pointer ${baseClass}`}
         aria-label="Toggle KR / EN language"
       >
         <span className={locale === 'ko' ? 'text-[#d96b43]' : 'opacity-45'}>KR</span>

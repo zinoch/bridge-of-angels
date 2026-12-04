@@ -85,6 +85,13 @@ export const PlayPage = React.forwardRef<PlayControllerHandle, PlayPageProps>(
       if (linkedRoomCode) setRoomCodeInput(linkedRoomCode);
     }, [linkedRoomCode]);
 
+    // Standalone phones stay quiet for BGM so only the living-room TV (/host) plays ambient music
+    useEffect(() => {
+      if (!embedded) {
+        sfx.setBgmMood('off');
+      }
+    }, [embedded]);
+
     const applyPlayerState = useCallback((next: PlayerRoomView) => {
       stateRef.current = next;
       setState(next);

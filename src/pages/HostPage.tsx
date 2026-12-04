@@ -23,7 +23,7 @@ import {
   type ConnectionStatus,
 } from '../lib/socket';
 import { safeSessionGet, safeSessionSet } from '../lib/safeEnv';
-import { sfx } from '../lib/audio';
+import { sfx, type BgmMood } from '../lib/audio';
 import { ControlsBar } from '../components/shared/ControlsBar';
 import { ConnectionBadge } from '../components/shared/ConnectionBadge';
 import { BrandEmblem } from '../components/shared/BrandEmblem';
@@ -289,6 +289,47 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
         socketRef.current = null;
       };
     }, [applyHostState, initializeRoom, showReaction, updateConn]);
+
+    // Phase-adaptive Palo Alto Stanford Garage ambient BGM (auto-ducks during live speaking timers)
+    const currentPhase = state?.phase ?? 'LOBBY';
+    const isPitchRunning = Boolean(state?.pitchTimer.running);
+    const isDebateRunning = Boolean(state?.debateTimer.running);
+    useEffect(() => {
+      let mood: BgmMood = 'garage';
+      switch (currentPhase) {
+        case 'LOBBY':
+        case 'BRANDING':
+          mood = 'garage';
+          break;
+        case 'BRAND_RANKING':
+        case 'GUESS_CREATOR':
+        case 'PITCH_RANKING':
+          mood = 'focus';
+          break;
+        case 'BRAND_RESULTS':
+        case 'GUESS_RESULTS':
+        case 'BOARD_REVEAL':
+        case 'CEO_VOTE':
+          mood = 'boardroom';
+          break;
+        case 'PITCHING':
+          mood = isPitchRunning ? 'live_ducked' : 'focus';
+          break;
+        case 'BOARD_DEBATE':
+          mood = isDebateRunning ? 'live_ducked' : 'boardroom';
+          break;
+        case 'FINAL_RESULTS':
+          mood = 'celebration';
+          break;
+      }
+      sfx.setBgmMood(mood);
+    }, [currentPhase, isPitchRunning, isDebateRunning]);
+
+    useEffect(() => {
+      return () => {
+        sfx.setBgmMood('off');
+      };
+    }, []);
 
     const cmd = useCallback(
       async (event: string, payload: Record<string, unknown> = {}) => {

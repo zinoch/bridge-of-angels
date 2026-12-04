@@ -231,7 +231,7 @@ export const SimPage: React.FC<SimPageProps> = ({ onNavigate }) => {
               )}
             </button>
           </div>
-          <ControlsBar variant="phone" showSound={false} />
+          <ControlsBar variant="phone" showSound />
         </div>
         <p className="md:hidden text-[10.5px] text-[#6e675f] leading-tight truncate">
           {t.sim.mobileHint}

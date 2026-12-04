@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, BookOpen, Gift, KeyRound, Monitor, Sparkles, X } from 'lucide-react';
 import { useI18n } from '../lib/i18nContext';
@@ -18,6 +18,12 @@ export const TitlePage: React.FC<TitlePageProps> = ({ onNavigate }) => {
   const { t, locale } = useI18n();
   const [joinCode, setJoinCode] = useState('');
   const [showGuide, setShowGuide] = useState(false);
+
+  useEffect(() => {
+    sfx.setBgmMood('garage');
+  }, []);
+
+  const [leadMain, leadSub] = t.hero.lead.split(' — ');
 
   const go = (path: string) => {
     sfx.tick();
@@ -102,8 +108,14 @@ export const TitlePage: React.FC<TitlePageProps> = ({ onNavigate }) => {
           >
             {t.appName}
           </h1>
-          <p className="text-[13.5px] sm:text-[15px] text-[#6e675f] max-w-xl leading-relaxed">
-            {t.hero.lead}
+          <p className="text-[13.5px] sm:text-[15px] text-[#6e675f] max-w-2xl leading-relaxed break-keep">
+            <span>{leadMain}</span>
+            {leadSub && (
+              <>
+                <br />
+                <span className="text-[#57514a] font-medium">— {leadSub}</span>
+              </>
+            )}
           </p>
         </motion.header>
 

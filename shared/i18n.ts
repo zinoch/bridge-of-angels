@@ -38,6 +38,8 @@ export interface Dictionary {
     backHome: string;
     soundOn: string;
     soundOff: string;
+    bgmOn: string;
+    bgmOff: string;
   };
   cheatSheetTitle: string;
   cheatSheetSubtitle: string;
@@ -299,8 +301,10 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       roomCodePlaceholder: '딜 코드 4자리',
       enterRoom: '입장',
       backHome: '로비로',
-      soundOn: '사운드',
+      soundOn: '효과음',
       soundOff: '음소거',
+      bgmOn: 'BGM',
+      bgmOff: 'BGM 끔',
     },
     cheatSheetTitle: '보드룸의 네 가지 직함',
     cheatSheetSubtitle: '창업자라고 자동으로 CEO가 되지는 않습니다. 이사회가 최종 결정합니다.',
@@ -754,8 +758,10 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       roomCodePlaceholder: '4-letter deal code',
       enterRoom: 'Enter',
       backHome: 'Lobby',
-      soundOn: 'Sound',
+      soundOn: 'SFX',
       soundOff: 'Muted',
+      bgmOn: 'BGM',
+      bgmOff: 'BGM Off',
     },
     cheatSheetTitle: 'Four Titles in the Boardroom',
     cheatSheetSubtitle: 'Founding the company does not automatically make you CEO — the Board decides.',
