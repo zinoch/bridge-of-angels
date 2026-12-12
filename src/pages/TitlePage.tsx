@@ -46,6 +46,7 @@ export const TitlePage: React.FC<TitlePageProps> = ({ onNavigate }) => {
   };
 
   const [leadMain, leadSub] = t.hero.lead.split(' — ');
+  const leadMainLines = leadMain.split('\n');
 
   const go = (path: string) => {
     sfx.tick();
@@ -134,7 +135,17 @@ export const TitlePage: React.FC<TitlePageProps> = ({ onNavigate }) => {
             {t.appName}
           </h1>
           <p className="text-[13.5px] sm:text-[15px] text-[#5e5850] max-w-2xl leading-relaxed break-keep">
-            <span>{leadMain}</span>
+            {leadMainLines.map((line, i) => (
+              <React.Fragment key={i}>
+                {i > 0 && (
+                  <>
+                    <br className="sm:hidden" />
+                    <span className="hidden sm:inline"> </span>
+                  </>
+                )}
+                <span>{line}</span>
+              </React.Fragment>
+            ))}
             {leadSub && (
               <>
                 <br />
