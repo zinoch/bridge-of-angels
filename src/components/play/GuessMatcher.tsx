@@ -39,6 +39,7 @@ export const GuessMatcher: React.FC<GuessMatcherProps> = ({
   const [guesses, setGuesses] = useState<Record<string, string>>({});
   const [openStartupId, setOpenStartupId] = useState<string | null>(() => targets[0]?.id ?? null);
   const [submitting, setSubmitting] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
 
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -75,12 +76,17 @@ export const GuessMatcher: React.FC<GuessMatcherProps> = ({
   const handleSelectFounder = (startupId: string, founderId: string) => {
     sfx.tick();
     const currentIdx = targets.findIndex((s) => s.id === startupId);
+    const startup = startupMap.get(startupId);
+    const founder = playerMap.get(founderId);
 
     const next: Record<string, string> = { ...guesses };
     if (next[startupId] === founderId) {
       // Tapping the already-picked founder clears it and keeps this card open
       delete next[startupId];
       setGuesses(next);
+      if (startup) {
+        setAnnouncement(locale === 'ko' ? `${startup.name} 선택 해제됨` : `${startup.name} cleared`);
+      }
       return;
     }
 
@@ -92,6 +98,13 @@ export const GuessMatcher: React.FC<GuessMatcherProps> = ({
     }
     next[startupId] = founderId;
     setGuesses(next);
+    if (startup && founder) {
+      setAnnouncement(
+        locale === 'ko'
+          ? `${startup.name}의 창업자로 ${founder.name} 선택됨`
+          : `Matched ${startup.name} to ${founder.name}`,
+      );
+    }
 
     // Auto-advance to the next unmatched startup (scanning forward, then wrapping around)
     const after = targets.slice(currentIdx + 1).find((s) => !next[s.id]);
@@ -116,20 +129,24 @@ export const GuessMatcher: React.FC<GuessMatcherProps> = ({
   if (hasSubmitted) {
     return (
       <div className="bg-[#ffffff] border border-[rgba(28,25,23,0.1)] rounded-2xl p-6 text-center space-y-2.5">
-        <CheckCircle2 className="w-10 h-10 text-[#d96b43] mx-auto" />
+        <CheckCircle2 aria-hidden="true" className="w-10 h-10 text-[#b84b24] mx-auto" />
         <h3 className="font-editorial text-lg font-extrabold text-[#1c1917]">{t.guess.submitted}</h3>
-        <p className="text-xs text-[#6e675f]">{t.common.waitingOthers}</p>
+        <p className="text-xs text-[#5e5850]">{t.common.waitingOthers}</p>
       </div>
     );
   }
 
   return (
     <div className="space-y-3 pb-24">
+      <div className="sr-only" role="status" aria-live="polite">
+        {announcement}
+      </div>
+
       {/* Progress & quick instruction header */}
       <div className="bg-[#ebe6dc] rounded-2xl px-3.5 py-2.5 space-y-2">
         <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#1c1917]">
           <span className="inline-flex items-center gap-1.5 min-w-0">
-            <Search className="w-3.5 h-3.5 text-[#d96b43] shrink-0" />
+            <Search aria-hidden="true" className="w-3.5 h-3.5 text-[#a8411d] shrink-0" />
             <span className="truncate">
               {locale === 'ko'
                 ? '이름표를 톡! 누르면 다음 카드로 자동 이동해요'
@@ -137,7 +154,7 @@ export const GuessMatcher: React.FC<GuessMatcherProps> = ({
             </span>
           </span>
           <div className="flex items-center gap-2 shrink-0">
-            <span className="font-mono-tabular font-bold text-[#d96b43]">
+            <span className="font-mono-tabular font-bold text-[#a8411d]">
               {completedCount} / {targets.length}
             </span>
             {completedCount > 0 && (
@@ -148,10 +165,11 @@ export const GuessMatcher: React.FC<GuessMatcherProps> = ({
                   setGuesses({});
                   setOpenStartupId(targets[0]?.id ?? null);
                 }}
-                className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#6e675f] hover:text-[#1c1917] cursor-pointer"
+                aria-label={locale === 'ko' ? '모든 선택 초기화' : 'Reset all matches'}
+                className="inline-flex items-center justify-center min-h-[28px] min-w-[28px] rounded-lg text-[11px] font-semibold text-[#5e5850] hover:text-[#1c1917] cursor-pointer"
                 title={locale === 'ko' ? '모두 초기화' : 'Reset all'}
               >
-                <RotateCcw className="w-3 h-3" />
+                <RotateCcw aria-hidden="true" className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
@@ -160,7 +178,7 @@ export const GuessMatcher: React.FC<GuessMatcherProps> = ({
         {/* Progress bar */}
         <div className="h-1.5 w-full rounded-full bg-white/70 overflow-hidden">
           <div
-            className="h-full rounded-full bg-[#d96b43] transition-all duration-300"
+            className="h-full rounded-full bg-[#c04d24] transition-all duration-300"
             style={{ width: `${progressPct}%` }}
           />
         </div>
@@ -172,6 +190,7 @@ export const GuessMatcher: React.FC<GuessMatcherProps> = ({
           const isOpen = openStartupId === st.id;
           const pickedId = guesses[st.id] ?? '';
           const pickedPlayer = pickedId ? playerMap.get(pickedId) : undefined;
+          const panelId = `guess-panel-${st.id}`;
 
           const unassignedCandidates = candidatePlayers.filter((p) => !assignedByPlayer.has(p.id));
           const usedElsewhereCandidates = candidatePlayers.filter((p) => {
@@ -188,7 +207,7 @@ export const GuessMatcher: React.FC<GuessMatcherProps> = ({
               }}
               className={`rounded-2xl border transition-all overflow-hidden ${
                 isOpen
-                  ? 'bg-[#ffffff] border-[#d96b43]/55 shadow-[0_14px_30px_-16px_rgba(217,107,67,0.3)]'
+                  ? 'bg-[#ffffff] border-[#c04d24]/55 shadow-[0_14px_30px_-16px_rgba(192,77,36,0.28)]'
                   : pickedPlayer
                     ? 'bg-[#ffffff]/90 border-[rgba(28,25,23,0.1)]'
                     : 'bg-[#ffffff] border-[rgba(28,25,23,0.1)]'
@@ -202,18 +221,19 @@ export const GuessMatcher: React.FC<GuessMatcherProps> = ({
                   setOpenStartupId((curr) => (curr === st.id ? null : st.id));
                 }}
                 aria-expanded={isOpen}
+                aria-controls={panelId}
                 className="w-full p-3 flex items-center gap-2.5 text-left cursor-pointer hover:bg-[#faf8f5]/70 transition"
               >
                 {pickedPlayer ? (
-                  <span className="w-6 h-6 rounded-full bg-[#2f855a]/15 text-[#2f855a] flex items-center justify-center shrink-0">
-                    <Check className="w-3.5 h-3.5 stroke-[2.75]" />
+                  <span className="w-6 h-6 rounded-full bg-[#2f855a]/15 text-[#1f5c3e] flex items-center justify-center shrink-0">
+                    <Check aria-hidden="true" className="w-3.5 h-3.5 stroke-[2.75]" />
                   </span>
                 ) : (
                   <span
                     className={`w-6 h-6 rounded-full font-mono-tabular text-[11px] font-bold flex items-center justify-center shrink-0 ${
                       isOpen
-                        ? 'bg-[#d96b43] text-white'
-                        : 'bg-[#ebe6dc] text-[#595249]'
+                        ? 'bg-[#c04d24] text-white'
+                        : 'bg-[#ebe6dc] text-[#4a443d]'
                     }`}
                   >
                     {idx + 1}
@@ -229,15 +249,15 @@ export const GuessMatcher: React.FC<GuessMatcherProps> = ({
                 <div className="min-w-0 flex-1">
                   <p className="font-bold text-sm text-[#1c1917] truncate">{st.name}</p>
                   {!isOpen && st.tagline && (
-                    <p className="text-[11px] text-[#6e675f] truncate">{st.tagline}</p>
+                    <p className="text-[11px] text-[#5e5850] truncate">{st.tagline}</p>
                   )}
                   {isOpen && (
-                    <p className="text-[11px] font-semibold text-[#a87b2d]">{t.sectors[st.sector]}</p>
+                    <p className="text-[11px] font-semibold text-[#8a631c]">{t.sectors[st.sector]}</p>
                   )}
                 </div>
 
                 {pickedPlayer ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#faf3e6] border border-[#c8963e]/35 px-2.5 py-1 text-xs font-bold text-[#1c1917] max-w-[120px] shrink-0">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#faf3e6] border border-[#c8963e]/40 px-2.5 py-1 text-xs font-bold text-[#1c1917] max-w-[120px] shrink-0">
                     <span
                       className="w-2 h-2 rounded-full shrink-0"
                       style={{ backgroundColor: pickedPlayer.avatarColor }}
@@ -245,14 +265,15 @@ export const GuessMatcher: React.FC<GuessMatcherProps> = ({
                     <span className="truncate">{pickedPlayer.name}</span>
                   </span>
                 ) : (
-                  <span className="text-[11px] font-semibold text-[#d96b43] bg-[#d96b43]/10 rounded-full px-2.5 py-1 shrink-0">
+                  <span className="text-[11px] font-semibold text-[#b84b24] bg-[#c04d24]/10 rounded-full px-2.5 py-1 shrink-0">
                     {locale === 'ko' ? '선택' : 'Pick'}
                   </span>
                 )}
 
                 <ChevronDown
-                  className={`w-4 h-4 text-[#6e675f] shrink-0 transition-transform duration-200 ${
-                    isOpen ? 'rotate-180 text-[#d96b43]' : ''
+                  aria-hidden="true"
+                  className={`w-4 h-4 text-[#5e5850] shrink-0 transition-transform duration-200 ${
+                    isOpen ? 'rotate-180 text-[#b84b24]' : ''
                   }`}
                 />
               </button>
@@ -261,6 +282,7 @@ export const GuessMatcher: React.FC<GuessMatcherProps> = ({
               <AnimatePresence initial={false}>
                 {isOpen && (
                   <motion.div
+                    id={panelId}
                     initial={{ height: 0, opacity: 0 }}
                     animate={{ height: 'auto', opacity: 1 }}
                     exit={{ height: 0, opacity: 0 }}

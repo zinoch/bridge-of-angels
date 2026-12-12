@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { DICTIONARIES, type Dictionary } from '@shared/i18n';
 import type { Locale } from '@shared/types';
 import { safeLocalGet, safeLocalSet } from './safeEnv';
@@ -18,6 +18,18 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const saved = safeLocalGet(LOCALE_STORAGE_KEY);
     return saved === 'en' ? 'en' : 'ko';
   });
+
+  useEffect(() => {
+    try {
+      document.documentElement.lang = locale;
+      document.title =
+        locale === 'ko'
+          ? '브릿지 오브 엔젤스 — 실리콘밸리 스타트업 보드게임'
+          : 'Bridge of Angels — Silicon Valley Startup Board Game';
+    } catch {
+      // Ignore in non-DOM environments
+    }
+  }, [locale]);
 
   const setLocale = (loc: Locale) => {
     setLocaleState(loc);

@@ -805,6 +805,25 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
 
     const phaseIndex = state ? GAME_PHASE_ORDER.indexOf(state.phase) : 0;
     const isEarly = phaseIndex <= 5;
+    const takeoverTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+    useEffect(() => {
+      if (!takeoverOpen) return;
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape' && !takeoverBusy) {
+          setTakeoverOpen(false);
+          setTimeout(() => takeoverTriggerRef.current?.focus(), 0);
+        }
+      };
+      window.addEventListener('keydown', onKeyDown);
+      return () => window.removeEventListener('keydown', onKeyDown);
+    }, [takeoverOpen, takeoverBusy]);
+
+    const closeTakeoverModal = () => {
+      if (takeoverBusy) return;
+      setTakeoverOpen(false);
+      setTimeout(() => takeoverTriggerRef.current?.focus(), 0);
+    };
 
     return (
       <div
@@ -827,9 +846,9 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
                     sfx.tick();
                     onNavigate('/');
                   }}
-                  className="btn-ghost inline-flex items-center gap-1 px-3 py-1.5 text-xs cursor-pointer"
+                  className="btn-ghost inline-flex items-center gap-1 min-h-[36px] px-3 py-1.5 text-xs cursor-pointer"
                 >
-                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <ArrowLeft aria-hidden="true" className="w-3.5 h-3.5" />
                   {t.nav.backHome}
                 </button>
               )}
@@ -837,7 +856,7 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
               <span className="font-editorial text-[15px] text-[#1c1917] truncate">{t.appName}</span>
               {state && (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[rgba(28,25,23,0.1)] pl-2.5 pr-1 py-0.5 shadow-[0_4px_12px_-6px_rgba(28,25,23,0.15)]">
-                  <span className="text-[11px] font-semibold text-[#6e675f]">{t.lobby.roomCodeLabel}</span>
+                  <span className="text-[11px] font-semibold text-[#5e5850]">{t.lobby.roomCodeLabel}</span>
                   <span
                     id="host-header-code"
                     className="font-mono-tabular text-xs font-bold tracking-[0.18em] text-white bg-[#1c1917] rounded-full px-2 py-0.5"
@@ -851,6 +870,7 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
             <div className="flex items-center gap-2">
               {!embedded && (
                 <button
+                  ref={takeoverTriggerRef}
                   id="host-takeover-open-btn"
                   type="button"
                   onClick={() => {
@@ -859,10 +879,10 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
                     setTakeoverCodeInput('');
                     setTakeoverOpen(true);
                   }}
-                  className="btn-ghost inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs cursor-pointer whitespace-nowrap"
+                  className="btn-ghost inline-flex items-center gap-1.5 min-h-[36px] px-2.5 sm:px-3 py-1.5 text-xs cursor-pointer whitespace-nowrap"
                   title={locale === 'ko' ? '딜 코드로 보드룸 이어받기 / 새 보드룸' : 'Resume boardroom by code / New room'}
                 >
-                  <KeyRound className="w-3.5 h-3.5 text-[#d96b43]" />
+                  <KeyRound aria-hidden="true" className="w-3.5 h-3.5 text-[#b84b24]" />
                   <span className="hidden sm:inline">
                     {locale === 'ko' ? '딜 코드 이어받기' : 'Resume Code'}
                   </span>
@@ -884,13 +904,13 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
                     key={ph}
                     className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-semibold whitespace-nowrap transition ${
                       isActive
-                        ? 'bg-[#d96b43] text-white shadow-[0_6px_14px_-6px_rgba(217,107,67,0.6)]'
+                        ? 'bg-[#c04d24] text-white shadow-[0_6px_14px_-6px_rgba(192,77,36,0.55)]'
                         : isPast
-                          ? 'bg-white text-[#1c1917] border border-[rgba(28,25,23,0.08)]'
-                          : 'text-[#6e675f]/70'
+                          ? 'bg-white text-[#1c1917] border border-[rgba(28,25,23,0.1)]'
+                          : 'text-[#5e5850]'
                     }`}
                   >
-                    <span className="font-mono-tabular opacity-70">{idx + 1}</span>
+                    <span className="font-mono-tabular opacity-80">{idx + 1}</span>
                     <span>{t.phases[ph].short}</span>
                   </div>
                 );
@@ -903,25 +923,26 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
           {recoveryNotice && (
             <div
               role="status"
+              aria-live="polite"
               className="rounded-2xl bg-[#f4faf5] border border-[#2f855a]/25 px-4 py-2.5 flex items-center justify-between gap-3"
             >
               <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#1f5c3e]">
-                <CheckCircle2 className="w-4 h-4 shrink-0 text-[#2f855a]" />
+                <CheckCircle2 aria-hidden="true" className="w-4 h-4 shrink-0 text-[#2f855a]" />
                 <span>{recoveryNotice}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setRecoveryNotice(null)}
-                className="text-[#1f5c3e]/70 hover:text-[#1f5c3e] p-1 cursor-pointer"
-                aria-label="Close"
+                className="text-[#1f5c3e]/80 hover:text-[#1f5c3e] p-1.5 min-h-[32px] min-w-[32px] inline-flex items-center justify-center cursor-pointer"
+                aria-label={locale === 'ko' ? '알림 닫기' : 'Dismiss notice'}
               >
-                <X className="w-3.5 h-3.5" />
+                <X aria-hidden="true" className="w-3.5 h-3.5" />
               </button>
             </div>
           )}
 
           {sessionExpired && (
-            <div className="rounded-2xl bg-[#faf3e6] border border-[#d96b43]/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="rounded-2xl bg-[#faf3e6] border border-[#c04d24]/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs sm:text-sm font-semibold text-[#1c1917]">
                 {locale === 'ko'
                   ? '서버 인스턴스가 재시작되었고 이 브라우저에 복구 백업이 없어 이전 세션이 종료되었습니다.'
@@ -937,7 +958,7 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
                   }}
                   className="btn-ghost px-3.5 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <KeyRound className="w-3.5 h-3.5 text-[#d96b43]" />
+                  <KeyRound aria-hidden="true" className="w-3.5 h-3.5 text-[#b84b24]" />
                   {locale === 'ko' ? '딜 코드 이어받기' : 'Resume by Code'}
                 </button>
                 <button
@@ -948,7 +969,7 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
                   }}
                   className="btn-terracotta px-4 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
+                  <RefreshCw aria-hidden="true" className="w-3.5 h-3.5" />
                   {locale === 'ko' ? '새 보드룸 열기' : 'Open New Boardroom'}
                 </button>
               </div>
@@ -956,8 +977,8 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
           )}
           {!state ? (
             <div className="ceramic-card rounded-3xl p-12 text-center space-y-4">
-              <div className="mx-auto w-10 h-10 rounded-full border-2 border-[#d96b43]/25 border-t-[#d96b43] animate-spin" />
-              <p className="text-sm font-medium text-[#6e675f]">
+              <div className="mx-auto w-10 h-10 rounded-full border-2 border-[#c04d24]/25 border-t-[#c04d24] animate-spin" />
+              <p className="text-sm font-medium text-[#5e5850]">
                 {initError
                   ? t.common.disconnected
                   : embedded
@@ -973,7 +994,7 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
                   }}
                   className="btn-terracotta px-4 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
+                  <RefreshCw aria-hidden="true" className="w-3.5 h-3.5" />
                   {t.conn.offline}
                 </button>
               )}
@@ -990,12 +1011,12 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
               >
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
                   <div>
-                    <p className="text-[11px] font-semibold text-[#d96b43] tracking-wide">
+                    <p className="text-[11px] font-semibold text-[#b84b24] tracking-wide">
                       <span className="font-mono-tabular">
                         {String(phaseIndex + 1).padStart(2, '0')} / {GAME_PHASE_ORDER.length}
                       </span>
                       {state.roundNumber > 1 && (
-                        <span className="text-[#6e675f]">
+                        <span className="text-[#5e5850]">
                           {' '}
                           · FUND <span className="font-mono-tabular">{state.roundNumber}</span>
                         </span>
@@ -1008,7 +1029,7 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
                       {t.phases[state.phase].title}
                     </h1>
                   </div>
-                  <p className="text-[13px] text-[#6e675f] max-w-xl leading-relaxed">
+                  <p className="text-[13px] text-[#5e5850] max-w-xl leading-relaxed">
                     {t.phases[state.phase].subtitle}
                   </p>
                 </div>
@@ -1052,9 +1073,12 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               className="fixed inset-0 z-50 bg-[#1c1917]/35 backdrop-blur-sm flex items-center justify-center p-4"
-              onClick={() => !takeoverBusy && setTakeoverOpen(false)}
+              onClick={closeTakeoverModal}
             >
               <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="host-takeover-title"
                 initial={{ opacity: 0, scale: 0.96, y: 10 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.96, y: 10 }}
@@ -1064,24 +1088,27 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="space-y-1">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#d96b43]">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#b84b24]">
                       {locale === 'ko' ? '호스트 보드룸 복구' : 'Host Boardroom Recovery'}
                     </p>
-                    <h2 className="font-editorial text-[20px] text-[#1c1917] leading-snug">
+                    <h2
+                      id="host-takeover-title"
+                      className="font-editorial text-[20px] text-[#1c1917] leading-snug"
+                    >
                       {locale === 'ko' ? '딜 코드로 보드룸 이어받기' : 'Resume Boardroom by Deal Code'}
                     </h2>
                   </div>
                   <button
                     type="button"
-                    onClick={() => !takeoverBusy && setTakeoverOpen(false)}
-                    className="btn-ghost p-1.5 cursor-pointer"
-                    aria-label="Close"
+                    onClick={closeTakeoverModal}
+                    className="btn-ghost p-2 min-h-[40px] min-w-[40px] inline-flex items-center justify-center cursor-pointer"
+                    aria-label={locale === 'ko' ? '이어받기 창 닫기' : 'Close recovery dialog'}
                   >
-                    <X className="w-4 h-4" />
+                    <X aria-hidden="true" className="w-4 h-4" />
                   </button>
                 </div>
 
-                <p className="text-xs text-[#6e675f] leading-relaxed">
+                <p className="text-xs text-[#5e5850] leading-relaxed">
                   {locale === 'ko'
                     ? '탭이 닫혔거나 다른 노트북·아이패드에서 호스트 화면을 다시 열어야 할 때, 참가자 폰에 표시된 4자리 딜 코드를 입력하면 진행 중인 게임을 그대로 이어받습니다.'
                     : 'Accidentally closed the tab or switching laptops? Enter the 4-letter deal code shown on players’ phones to take over the live boardroom.'}
@@ -1094,6 +1121,9 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
                   }}
                   className="space-y-3"
                 >
+                  <label htmlFor="host-takeover-code-input" className="sr-only">
+                    {t.lobby.roomCodeLabel}
+                  </label>
                   <input
                     id="host-takeover-code-input"
                     type="text"
@@ -1108,11 +1138,14 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
                       setTakeoverCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''));
                     }}
                     placeholder="ABCD"
-                    className="touch-target font-mono-tabular w-full rounded-2xl border border-[rgba(28,25,23,0.14)] bg-[#faf8f5] px-4 py-3 text-center text-[26px] font-bold tracking-[0.3em] uppercase text-[#1c1917] placeholder:text-[#1c1917]/20 focus:outline-none focus:border-[#d96b43] focus:ring-4 focus:ring-[#d96b43]/10"
+                    className="touch-target font-mono-tabular w-full rounded-2xl border border-[rgba(28,25,23,0.16)] bg-[#faf8f5] px-4 py-3 text-center text-[26px] font-bold tracking-[0.3em] uppercase text-[#1c1917] placeholder:text-[#1c1917]/25 focus:border-[#b84b24] focus:ring-4 focus:ring-[#c04d24]/15"
                   />
 
                   {takeoverError && (
-                    <p className="text-xs font-semibold text-[#b4532f] bg-[#d96b43]/8 rounded-xl px-3 py-2">
+                    <p
+                      role="alert"
+                      className="text-xs font-semibold text-[#a83f1d] bg-[#c04d24]/10 rounded-xl px-3 py-2"
+                    >
                       {takeoverError}
                     </p>
                   )}
@@ -1123,7 +1156,7 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
                     disabled={takeoverBusy || takeoverCodeInput.trim().length !== 4}
                     className="btn-terracotta touch-target w-full py-3 text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <KeyRound className="w-4 h-4" />
+                    <KeyRound aria-hidden="true" className="w-4 h-4" />
                     {takeoverBusy
                       ? locale === 'ko'
                         ? '연결 중…'
@@ -1135,7 +1168,7 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
                 </form>
 
                 <div className="pt-3 border-t border-[rgba(28,25,23,0.08)] flex items-center justify-between gap-3">
-                  <span className="text-[11.5px] text-[#6e675f]">
+                  <span className="text-[11.5px] text-[#5e5850]">
                     {locale === 'ko' ? '완전히 새 게임을 시작할까요?' : 'Want to start a brand-new game?'}
                   </span>
                   <button
@@ -1146,9 +1179,9 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
                       sfx.tick();
                       void handleStartFreshRoom();
                     }}
-                    className="btn-ghost px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                    className="btn-ghost min-h-[38px] px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                   >
-                    <PlusCircle className="w-3.5 h-3.5 text-[#a87b2d]" />
+                    <PlusCircle aria-hidden="true" className="w-3.5 h-3.5 text-[#8a631c]" />
                     {locale === 'ko' ? '새 보드룸 열기' : 'New Boardroom'}
                   </button>
                 </div>

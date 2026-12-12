@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { MotionConfig } from 'framer-motion';
 import { I18nProvider } from './lib/i18nContext';
 import { resolveAppRoute, safePushPath, type AppRouteKey } from './lib/safeEnv';
 import { TitlePage } from './pages/TitlePage';
@@ -42,9 +43,11 @@ const RouterView: React.FC = () => {
 
 export const App: React.FC = () => {
   return (
-    <I18nProvider>
-      <RouterView />
-    </I18nProvider>
+    <MotionConfig reducedMotion="user">
+      <I18nProvider>
+        <RouterView />
+      </I18nProvider>
+    </MotionConfig>
   );
 };
 

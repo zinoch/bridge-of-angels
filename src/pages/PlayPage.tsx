@@ -489,12 +489,12 @@ export const PlayPage = React.forwardRef<PlayControllerHandle, PlayPageProps>(
                       value={roomCodeInput}
                       onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
                       placeholder="ABCD"
-                      className="touch-target font-mono-tabular w-full rounded-2xl border border-[rgba(28,25,23,0.12)] bg-[#faf8f5] px-4 text-center text-[28px] font-bold tracking-[0.3em] uppercase text-[#1c1917] placeholder:text-[#1c1917]/20 focus:outline-none focus:border-[#d96b43] focus:ring-4 focus:ring-[#d96b43]/10"
+                      className="touch-target font-mono-tabular w-full rounded-2xl border border-[rgba(28,25,23,0.14)] bg-[#faf8f5] px-4 text-center text-[28px] font-bold tracking-[0.3em] uppercase text-[#1c1917] placeholder:text-[#1c1917]/25 focus:border-[#b84b24] focus:ring-4 focus:ring-[#c04d24]/15"
                     />
                   </div>
 
                   <div className="space-y-1.5">
-                    <label htmlFor="play-name-input" className="block text-xs font-bold text-[#57514a]">
+                    <label htmlFor="play-name-input" className="block text-xs font-bold text-[#4a443d]">
                       {t.lobby.yourName}
                     </label>
                     <input
@@ -504,12 +504,15 @@ export const PlayPage = React.forwardRef<PlayControllerHandle, PlayPageProps>(
                       value={nameInput}
                       onChange={(e) => setNameInput(e.target.value)}
                       placeholder={t.lobby.namePlaceholder}
-                      className="touch-target w-full rounded-2xl border border-[rgba(28,25,23,0.12)] bg-[#faf8f5] px-4 text-[15px] font-semibold text-[#1c1917] focus:outline-none focus:border-[#d96b43] focus:ring-4 focus:ring-[#d96b43]/10"
+                      className="touch-target w-full rounded-2xl border border-[rgba(28,25,23,0.14)] bg-[#faf8f5] px-4 text-[15px] font-semibold text-[#1c1917] focus:border-[#b84b24] focus:ring-4 focus:ring-[#c04d24]/15"
                     />
                   </div>
 
                   {errorMsg && (
-                    <p className="text-xs font-semibold text-[#b4532f] bg-[#d96b43]/8 rounded-xl px-3 py-2">
+                    <p
+                      role="alert"
+                      className="text-xs font-semibold text-[#a83f1d] bg-[#c04d24]/10 rounded-xl px-3 py-2"
+                    >
                       {errorMsg}
                     </p>
                   )}

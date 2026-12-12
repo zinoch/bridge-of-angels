@@ -15,16 +15,19 @@
   --shadow-lift: 0 20px 44px -12px rgba(28, 25, 23, 0.14);
 
   /* Ink */
-  --ink: #1c1917; /* deep warm charcoal */
-  --ink-2: #6e675f; /* warm slate */
+  --ink: #1c1917; /* deep warm charcoal (17.49:1 on white) */
+  --ink-2: #5e5850; /* refined warm slate (7.03:1 on white, 5.65:1 on banner) */
 
   /* Accents */
-  --accent: #d96b43; /* Claude terracotta coral */
-  --accent-hover: #cf5f37;
-  --accent-glow: 0 8px 20px rgba(217, 107, 67, 0.25);
+  --accent: #c04d24; /* refined terracotta coral (4.85:1 with white text — WCAG AA) */
+  --accent-hover: #ab411c; /* 5.99:1 with white text */
+  --accent-ink: #b84b24; /* small-text terracotta ink (5.16:1 on white) */
+  --accent-glow: 0 8px 20px rgba(192, 77, 36, 0.24);
   --gold: #c8963e; /* champagne brass — Board Chair & Winner only */
-  --gold-ink: #a87b2d; /* same hue, darkened for small-text legibility on white */
+  --gold-ink: #8a631c; /* darkened champagne brass for small-text AA legibility (5.41:1 on white) */
 
+  --focus-indicator-width: 3px;
+  --focus-indicator-offset: 3px;
   --font-sans: 'Pretendard Variable', 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   color-scheme: light;
@@ -54,6 +57,16 @@ select,
 textarea {
   font-family: inherit;
   letter-spacing: inherit;
+}
+
+/* Prominent, unobscured keyboard focus indicator (WCAG 2.2 SC 2.4.7 & 2.4.11) */
+:where(a, button, input, select, textarea, [tabindex]:not([tabindex="-1"])) {
+  scroll-margin-top: 88px;
+}
+
+:where(a, button, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: var(--focus-indicator-width) solid var(--accent-ink);
+  outline-offset: var(--focus-indicator-offset);
 }
 
 /* Display heading: Pretendard ExtraBold, tight tracking */
@@ -127,15 +140,15 @@ textarea {
 }
 
 .btn-terracotta:disabled {
-  opacity: 0.4;
+  opacity: 0.48;
   cursor: not-allowed;
 }
 
-/* Champagne gold CTA (Chairman / winner moments) */
+/* Champagne gold CTA (Chairman / winner moments — deep charcoal ink for 6.57:1 AA contrast) */
 .btn-sand {
   background-color: var(--gold);
-  color: #ffffff;
-  border: 1px solid transparent;
+  color: var(--ink);
+  border: 1px solid rgba(28, 25, 23, 0.12);
   border-radius: 14px;
   font-weight: 700;
   transition:
@@ -155,7 +168,7 @@ textarea {
 }
 
 .btn-sand:disabled {
-  opacity: 0.4;
+  opacity: 0.48;
   cursor: not-allowed;
 }
 
@@ -173,12 +186,12 @@ textarea {
 }
 
 .btn-ghost:hover:not(:disabled) {
-  border-color: rgba(217, 107, 67, 0.45);
+  border-color: rgba(192, 77, 36, 0.48);
   box-shadow: 0 6px 16px -6px rgba(28, 25, 23, 0.12);
 }
 
 .btn-ghost:disabled {
-  opacity: 0.4;
+  opacity: 0.48;
   cursor: not-allowed;
 }
 
@@ -191,7 +204,7 @@ textarea {
 
 .interactive-card:hover {
   transform: translateY(-3px);
-  border-color: rgba(217, 107, 67, 0.4);
+  border-color: rgba(192, 77, 36, 0.45);
   box-shadow: var(--shadow-lift);
 }
 
@@ -221,7 +234,7 @@ textarea {
   width: 7px;
   height: 7px;
   border-radius: 999px;
-  background: #34a853;
+  background: #2f855a;
   animation: livePulse 1.8s ease-in-out infinite;
 }
 
@@ -262,8 +275,36 @@ textarea {
   -webkit-touch-callout: none;
 }
 
+/* Respect OS reduced-motion preference (WCAG 2.2 SC 2.3.3) */
+@media (prefers-reduced-motion: reduce) {
+  .live-dot {
+    animation: none;
+  }
+  .reaction-float {
+    animation: none;
+  }
+  .interactive-card:hover,
+  .btn-terracotta:hover:not(:disabled),
+  .btn-sand:hover:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* Preserve system high-contrast / forced-colors focus indicators */
+@media (forced-colors: active) {
+  :where(a, button, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: 3px;
+  }
+  .btn-terracotta,
+  .btn-sand,
+  .btn-ghost {
+    border: 1px solid ButtonText;
+  }
+}
+
 ::selection {
-  background: rgba(217, 107, 67, 0.2);
+  background: rgba(192, 77, 36, 0.2);
 }
 
 ::-webkit-scrollbar {

@@ -16,32 +16,36 @@ interface RankBallotProps {
 interface RankedRowProps {
   startup: StartupView;
   rankIndex: number;
+  totalRanked: number;
   mode: 'brand' | 'pitch';
   sectorLabel: string;
   removeLabel: string;
   dragHint: string;
   onRemove: (id: string) => void;
+  onMoveByKeyboard: (fromIdx: number, delta: -1 | 1) => void;
 }
 
 const RankedRow: React.FC<RankedRowProps> = ({
   startup,
   rankIndex,
+  totalRanked,
   mode,
   sectorLabel,
   removeLabel,
   dragHint,
   onRemove,
+  onMoveByKeyboard,
 }) => {
   const dragControls = useDragControls();
 
   const badgeStyle =
     rankIndex === 0
-      ? 'bg-[#c8963e] text-white shadow-[0_6px_14px_-6px_rgba(200,150,62,0.75)]'
+      ? 'bg-[#c8963e] text-[#1c1917] shadow-[0_6px_14px_-6px_rgba(200,150,62,0.75)]'
       : rankIndex === 1
         ? 'bg-[#1c1917] text-white'
         : rankIndex === 2
-          ? 'bg-[#d96b43] text-white'
-          : 'bg-[#ebe6dc] text-[#595249]';
+          ? 'bg-[#c04d24] text-white'
+          : 'bg-[#ebe6dc] text-[#4a443d]';
 
   return (
     <Reorder.Item
@@ -62,12 +66,21 @@ const RankedRow: React.FC<RankedRowProps> = ({
           e.preventDefault();
           dragControls.start(e);
         }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowUp' && rankIndex > 0) {
+            e.preventDefault();
+            onMoveByKeyboard(rankIndex, -1);
+          } else if (e.key === 'ArrowDown' && rankIndex < totalRanked - 1) {
+            e.preventDefault();
+            onMoveByKeyboard(rankIndex, 1);
+          }
+        }}
         style={{ touchAction: 'none' }}
-        aria-label={dragHint}
+        aria-label={`${startup.name} (#${rankIndex + 1}) — ${dragHint}`}
         title={dragHint}
-        className="w-8 h-11 rounded-xl bg-[#f3efe8] hover:bg-[#ebe6dc] text-[#6e675f] flex items-center justify-center shrink-0 cursor-grab active:cursor-grabbing touch-none"
+        className="w-10 h-11 rounded-xl bg-[#f3efe8] hover:bg-[#ebe6dc] text-[#5e5850] flex items-center justify-center shrink-0 cursor-grab active:cursor-grabbing touch-none"
       >
-        <GripVertical className="w-4 h-4" />
+        <GripVertical aria-hidden="true" className="w-4 h-4" />
       </button>
 
       <div
@@ -80,7 +93,7 @@ const RankedRow: React.FC<RankedRowProps> = ({
 
       <div className="min-w-0 flex-1">
         <p className="font-bold text-sm text-[#1c1917] truncate">{startup.name}</p>
-        <p className="text-[11px] text-[#6e675f] truncate">
+        <p className="text-[11px] text-[#5e5850] truncate">
           {sectorLabel}
           {mode === 'pitch' && startup.founderName ? ` · ${startup.founderName}` : ''}
         </p>
@@ -89,11 +102,11 @@ const RankedRow: React.FC<RankedRowProps> = ({
       <button
         type="button"
         onClick={() => onRemove(startup.id)}
-        aria-label={removeLabel}
+        aria-label={`${startup.name} ${removeLabel}`}
         title={removeLabel}
-        className="w-8 h-8 rounded-lg hover:bg-[#f3efe8] text-[#8a8279] hover:text-[#1c1917] flex items-center justify-center shrink-0 cursor-pointer transition"
+        className="w-10 h-10 rounded-xl hover:bg-[#f3efe8] text-[#5e5850] hover:text-[#1c1917] flex items-center justify-center shrink-0 cursor-pointer transition"
       >
-        <X className="w-4 h-4" />
+        <X aria-hidden="true" className="w-4 h-4" />
       </button>
     </Reorder.Item>
   );
@@ -109,6 +122,7 @@ export const RankBallot: React.FC<RankBallotProps> = ({
   const eligible = useMemo(() => startups.filter((s) => !s.isOwn), [startups]);
   const [rankedIds, setRankedIds] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
 
   // Drop any IDs that are no longer in the eligible list
   useEffect(() => {
@@ -130,12 +144,43 @@ export const RankBallot: React.FC<RankBallotProps> = ({
   const pickStartup = (id: string) => {
     if (rankedSet.has(id)) return;
     sfx.tick();
+    const st = startupMap.get(id);
+    const nextRank = rankedIds.length + 1;
     setRankedIds((prev) => [...prev, id]);
+    if (st) {
+      setAnnouncement(
+        locale === 'ko' ? `${st.name} ${nextRank}위로 선택됨` : `${st.name} ranked #${nextRank}`,
+      );
+    }
   };
 
   const removeStartup = (id: string) => {
     sfx.tick();
+    const st = startupMap.get(id);
     setRankedIds((prev) => prev.filter((x) => x !== id));
+    if (st) {
+      setAnnouncement(
+        locale === 'ko' ? `${st.name} 순위에서 제거됨` : `${st.name} removed from ranking`,
+      );
+    }
+  };
+
+  const moveByKeyboard = (fromIdx: number, delta: -1 | 1) => {
+    const toIdx = fromIdx + delta;
+    if (toIdx < 0 || toIdx >= rankedIds.length) return;
+    sfx.tick();
+    const moved = startupMap.get(rankedIds[fromIdx]);
+    setRankedIds((prev) => {
+      const next = [...prev];
+      const [item] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, item);
+      return next;
+    });
+    if (moved) {
+      setAnnouncement(
+        locale === 'ko' ? `${moved.name} ${toIdx + 1}위로 이동됨` : `${moved.name} moved to #${toIdx + 1}`,
+      );
+    }
   };
 
   const handleReorder = (nextOrder: string[]) => {
@@ -145,35 +190,39 @@ export const RankBallot: React.FC<RankBallotProps> = ({
   if (hasSubmitted) {
     return (
       <div className="bg-[#ffffff] border border-[rgba(28,25,23,0.1)] rounded-2xl p-6 text-center space-y-2.5">
-        <CheckCircle2 className="w-10 h-10 text-[#d96b43] mx-auto" />
+        <CheckCircle2 aria-hidden="true" className="w-10 h-10 text-[#b84b24] mx-auto" />
         <h3 className="font-editorial text-lg font-extrabold text-[#1c1917]">
           {t.ranking.ballotSubmitted}
         </h3>
-        <p className="text-xs text-[#6e675f]">{t.common.waitingOthers}</p>
+        <p className="text-xs text-[#5e5850]">{t.common.waitingOthers}</p>
       </div>
     );
   }
 
   return (
     <div className="space-y-4 pb-24">
+      <div className="sr-only" role="status" aria-live="polite">
+        {announcement}
+      </div>
+
       {/* Top guide banner */}
       <div className="bg-[#ebe6dc] rounded-2xl px-3.5 py-2.5 space-y-1">
         <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#1c1917]">
           <span className="inline-flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-[#d96b43] shrink-0" />
+            <Sparkles aria-hidden="true" className="w-3.5 h-3.5 text-[#a8411d] shrink-0" />
             {locale === 'ko'
               ? '마음에 드는 순서대로 톡! 톡! 눌러 순위를 뽑으세요'
               : 'Tap startups in order — 1st tap becomes #1!'}
           </span>
-          <span className="font-mono-tabular font-bold text-[#d96b43] shrink-0">
+          <span className="font-mono-tabular font-bold text-[#a8411d] shrink-0">
             {rankedIds.length} / {eligible.length}
           </span>
         </div>
-        <p className="text-[11px] text-[#6e675f]">
+        <p className="text-[11px] text-[#5e5850]">
           {t.ranking.ownExcludedNote} ·{' '}
           {locale === 'ko'
-            ? '뽑은 뒤 ≡ 손잡이를 끌어 순서를 바꿀 수 있어요'
-            : 'Drag ≡ handle anytime to reorder'}
+            ? '뽑은 뒤 ≡ 손잡이를 끌어(또는 ↑/↓ 키) 순서를 바꿀 수 있어요'
+            : 'Drag ≡ (or use ↑/↓ keys) anytime to reorder'}
         </p>
       </div>
 
@@ -183,7 +232,7 @@ export const RankBallot: React.FC<RankBallotProps> = ({
           <p className="text-xs font-bold text-[#1c1917]">
             {locale === 'ko' ? '내 투자 순위표' : 'My Ranking'}
             {rankedIds.length >= 2 && (
-              <span className="ml-1.5 font-normal text-[11px] text-[#6e675f]">
+              <span className="ml-1.5 font-normal text-[11px] text-[#5e5850]">
                 {locale === 'ko' ? '(≡ 끌어 순서 변경)' : '(drag ≡ to reorder)'}
               </span>
             )}
@@ -194,21 +243,22 @@ export const RankBallot: React.FC<RankBallotProps> = ({
               onClick={() => {
                 sfx.tick();
                 setRankedIds([]);
+                setAnnouncement(locale === 'ko' ? '순위표가 초기화되었습니다' : 'Ranking cleared');
               }}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6e675f] hover:text-[#1c1917] cursor-pointer"
+              className="inline-flex items-center gap-1 min-h-[32px] px-2 rounded-lg text-[11px] font-semibold text-[#5e5850] hover:text-[#1c1917] cursor-pointer"
             >
-              <RotateCcw className="w-3 h-3" />
+              <RotateCcw aria-hidden="true" className="w-3 h-3" />
               {locale === 'ko' ? '다시 뽑기' : 'Reset'}
             </button>
           )}
         </div>
 
         {rankedIds.length === 0 ? (
-          <div className="rounded-2xl border-2 border-dashed border-[rgba(28,25,23,0.14)] bg-white/60 px-4 py-5 text-center space-y-1">
+          <div className="rounded-2xl border-2 border-dashed border-[rgba(28,25,23,0.16)] bg-white/60 px-4 py-5 text-center space-y-1">
             <p className="text-sm font-bold text-[#1c1917]">
               {locale === 'ko' ? '🥇 먼저 1위 스타트업을 눌러 주세요!' : '🥇 Tap your #1 startup below!'}
             </p>
-            <p className="text-[11.5px] text-[#6e675f]">
+            <p className="text-[11.5px] text-[#5e5850]">
               {locale === 'ko'
                 ? '누르는 순서대로 1위, 2위, 3위… 자동 정렬됩니다.'
                 : 'Each tap locks the next rank automatically.'}
@@ -229,11 +279,13 @@ export const RankBallot: React.FC<RankBallotProps> = ({
                   key={sid}
                   startup={st}
                   rankIndex={idx}
+                  totalRanked={rankedIds.length}
                   mode={mode}
                   sectorLabel={t.sectors[st.sector]}
                   removeLabel={locale === 'ko' ? '순위에서 빼기' : 'Remove from rank'}
-                  dragHint={locale === 'ko' ? '끌어서 순서 바꾸기' : 'Drag to reorder'}
+                  dragHint={locale === 'ko' ? '끌어서 또는 위아래 방향키로 순서 바꾸기' : 'Drag or press Up/Down arrows to reorder'}
                   onRemove={removeStartup}
+                  onMoveByKeyboard={moveByKeyboard}
                 />
               );
             })}
@@ -245,10 +297,10 @@ export const RankBallot: React.FC<RankBallotProps> = ({
       {unranked.length > 0 && (
         <div className="space-y-2 pt-1">
           <div className="flex items-center justify-between px-0.5">
-            <p className="text-xs font-bold text-[#595249]">
+            <p className="text-xs font-bold text-[#4a443d]">
               {locale === 'ko' ? '아직 안 고른 스타트업' : 'Remaining Startups'}
             </p>
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#d96b43]/12 text-[#b4532f] px-2.5 py-0.5 text-[11px] font-bold">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#c04d24]/12 text-[#a8411d] px-2.5 py-0.5 text-[11px] font-bold">
               {locale === 'ko' ? `다음 터치 → ` : `Next tap → `}
               <span className="font-mono-tabular">#{nextRankNum}</span>
             </span>
@@ -262,21 +314,21 @@ export const RankBallot: React.FC<RankBallotProps> = ({
                 layout
                 whileTap={{ scale: 0.985 }}
                 onClick={() => pickStartup(st.id)}
-                className="w-full text-left bg-[#ffffff] hover:bg-[#faf8f5] active:bg-[#f3efe8] border border-[rgba(28,25,23,0.1)] hover:border-[#d96b43]/45 rounded-2xl p-2.5 flex items-center gap-3 cursor-pointer transition shadow-[0_4px_12px_-10px_rgba(28,25,23,0.2)]"
+                className="w-full text-left bg-[#ffffff] hover:bg-[#faf8f5] active:bg-[#f3efe8] border border-[rgba(28,25,23,0.12)] hover:border-[#c04d24]/50 rounded-2xl p-2.5 flex items-center gap-3 cursor-pointer transition shadow-[0_4px_12px_-10px_rgba(28,25,23,0.2)]"
               >
                 <BrandLogoView src={st.logoDataUrl} alt={st.name} className="w-12 h-10 shrink-0" />
 
                 <div className="min-w-0 flex-1">
                   <p className="font-bold text-sm text-[#1c1917] truncate">{st.name}</p>
-                  <p className="text-[11px] text-[#6e675f] truncate">
+                  <p className="text-[11px] text-[#5e5850] truncate">
                     {t.sectors[st.sector]}
                     {mode === 'pitch' && st.founderName ? ` · ${st.founderName}` : ''}
                     {st.tagline ? ` — ${st.tagline}` : ''}
                   </p>
                 </div>
 
-                <span className="inline-flex items-center gap-1 rounded-xl bg-[#f3efe8] border border-[rgba(28,25,23,0.08)] px-2.5 py-2 text-xs font-bold text-[#d96b43] shrink-0">
-                  <Plus className="w-3.5 h-3.5" />
+                <span className="inline-flex items-center gap-1 rounded-xl bg-[#f3efe8] border border-[rgba(28,25,23,0.1)] px-2.5 py-2 text-xs font-bold text-[#b84b24] shrink-0">
+                  <Plus aria-hidden="true" className="w-3.5 h-3.5" />
                   <span className="font-mono-tabular">#{nextRankNum}</span>
                 </span>
               </motion.button>
