@@ -27,6 +27,7 @@ import { ControlsBar } from '../components/shared/ControlsBar';
 import { ConnectionBadge } from '../components/shared/ConnectionBadge';
 import { BrandEmblem } from '../components/shared/BrandEmblem';
 import { AngelBridgeMascot } from '../components/shared/AngelBridgeMascot';
+import { LegalFooter } from '../components/shared/LegalFooter';
 import { PhonePhases } from '../components/play/PhonePhases';
 
 export interface PlayControllerHandle {
@@ -594,6 +595,7 @@ export const PlayPage = React.forwardRef<PlayControllerHandle, PlayPageProps>(
             </motion.div>
           )}
         </main>
+        {!embedded && <LegalFooter variant="compact" className="pb-4" />}
       </div>
     );
   },

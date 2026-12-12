@@ -1,0 +1,55 @@
+MIT License
+
+Copyright (c) 2026 zinoch
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+================================================================================
+DUAL-LICENSE SCOPE, GAME CONTENT (CC BY-NC 4.0), AND TRADEMARK DISCLAIMER
+================================================================================
+
+1. Source Code — MIT License
+   All software source code, server logic, build scripts, and tests in this
+   repository are licensed under the MIT License above.
+
+2. Game Content, Rules Copy, Artwork & Branding — CC BY-NC 4.0
+   Original game copy, rulebook text, prompt decks, SVG illustrations, and
+   "Bridge of Angels" game branding (including `shared/i18n.ts`,
+   `shared/partyPrompts.ts`, `README.md`, and custom SVG assets) are licensed
+   under the Creative Commons Attribution-NonCommercial 4.0 International
+   License (CC BY-NC 4.0):
+   https://creativecommons.org/licenses/by-nc/4.0/
+
+   You may share and adapt the game content for non-commercial use with
+   appropriate attribution to the author (`zinoch / Bridge of Angels`).
+   Commercial reuse of the original game content or branding requires prior
+   written permission from the copyright holder.
+
+3. Non-Commercial Personal Project
+   Bridge of Angels is a free-to-play, non-commercial personal portfolio and
+   community party game with no payments, subscriptions, or advertisements.
+
+4. Trademarks & Historical/Parody References
+   Mentioned company or personal names are used strictly as historical/parody
+   references and belong to their respective owners; no affiliation or
+   endorsement is implied.
+
+5. Third-Party Components & Fonts
+   See `THIRD_PARTY_NOTICES.md` for open-source packages and font licenses
+   (Pretendard, JetBrains Mono — SIL OFL 1.1; npm dependencies — MIT/ISC).

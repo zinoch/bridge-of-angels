@@ -41,6 +41,7 @@ import { ConnectionBadge } from '../components/shared/ConnectionBadge';
 import { BrandEmblem } from '../components/shared/BrandEmblem';
 import { ReactionToastLayer } from '../components/shared/ReactionToastLayer';
 import { PhaseCurtainOverlay } from '../components/shared/PhaseCurtainOverlay';
+import { LegalFooter } from '../components/shared/LegalFooter';
 import { HostEarlyStages } from '../components/host/HostEarlyStages';
 import { HostLateStages } from '../components/host/HostLateStages';
 
@@ -1191,6 +1192,7 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
         </AnimatePresence>
 
         <ReactionToastLayer reactions={reactions} stanceToasts={stanceToasts} />
+        {!embedded && <LegalFooter variant="compact" className="pb-3" />}
       </div>
     );
   },

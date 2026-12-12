@@ -7,6 +7,7 @@ import { ControlsBar } from '../components/shared/ControlsBar';
 import { RoleCheatSheet } from '../components/shared/RoleCheatSheet';
 import { BrandEmblem } from '../components/shared/BrandEmblem';
 import { AngelBridgeMascot } from '../components/shared/AngelBridgeMascot';
+import { LegalFooter } from '../components/shared/LegalFooter';
 
 interface TitlePageProps {
   onNavigate: (path: string) => void;
@@ -248,6 +249,8 @@ export const TitlePage: React.FC<TitlePageProps> = ({ onNavigate }) => {
         </section>
       </main>
 
+      <LegalFooter variant="compact" className="pb-3" />
+
       {/* Expandable Full Guide & Rewards Modal (keeps main screen zero-scroll) */}
       <AnimatePresence>
         {showGuide && (
@@ -286,6 +289,7 @@ export const TitlePage: React.FC<TitlePageProps> = ({ onNavigate }) => {
                 </button>
               </div>
               <RoleCheatSheet />
+              <LegalFooter variant="detailed" />
             </motion.div>
           </motion.div>
         )}

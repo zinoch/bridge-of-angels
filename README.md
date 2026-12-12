@@ -52,8 +52,14 @@ npm run typecheck
 # 2. Pure TypeScript scoring & Cap Table unit tests (N=3..15 exact 100.0%, <=50.0% cap, self-vote exclusion, Chairman casting vote, 4 archetypes)
 npm test
 
-# 3. Full 11-phase Socket.IO E2E integration test (Host + multiple Phones + Demo Bots + reconnect)
+# 3. Full 12-phase Socket.IO E2E + security + crash-recovery tests
 npm run test:e2e
+
+# 4. Full verification (typecheck + all 18 Vitest tests + client/server production builds)
+npm run verify
+
+# 5. Playwright behavioral accessibility & mobile regression check (run after build)
+npm run test:a11y
 ```
 
 ---
@@ -94,3 +100,16 @@ fly deploy
 docker build -t bridge-of-angels .
 docker run -p 3000:3000 bridge-of-angels
 ```
+
+---
+
+## License, Attribution & Disclaimers
+
+- **Non-Commercial Personal Project**: Bridge of Angels is a free-to-play, non-commercial personal portfolio and community party game with no payments, subscriptions, or advertisements.
+- **Dual License** (see [`LICENSE`](LICENSE)):
+  - **Source Code**: Licensed under the **MIT License** (`Copyright (c) 2026 zinoch`).
+  - **Original Game Content, Rules Copy, Prompt Decks & Branding**: Licensed under **Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)**.
+- **Third-Party Fonts & Open-Source Packages**: See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) (Pretendard & JetBrains Mono under SIL OFL 1.1; npm packages under MIT/ISC/Apache-2.0).
+- **Trademarks & References**: Mentioned company or personal names are used strictly as historical/parody references and belong to their respective owners; no affiliation or endorsement is implied.
+- **Privacy (Zero-DB)**: Player nicknames and hand-drawn logos are kept strictly in ephemeral server memory (plus optional AES-256-GCM encrypted host browser backup for crash recovery) and automatically expire after 2 hours of inactivity.
+
