@@ -112,10 +112,10 @@ docker run -p 3000:3000 bridge-of-angels
 | Scope | Files / Examples | License | Commercial Use |
 |---|---|---|---|
 | **Source Code** | `server/`, `src/`, `shared/scoring.ts`, `shared/types.ts`, `scripts/`, configs | [**MIT License**](LICENSE) | Permitted (with copyright & license notice) |
-| **Game Content & Branding** | `shared/i18n.ts`, `shared/partyPrompts.ts`, `README.md`, custom SVG artwork, procedural music compositions | [**CC BY-NC 4.0**](LICENSE-CONTENT) | Non-commercial only (permission required for commercial resale/merch) |
+| **Game Content & Branding** | `shared/i18n.ts`, `shared/partyPrompts.ts`, `README.md`, custom SVG artwork, procedural music compositions | [**CC BY-NC-SA 4.0**](LICENSE-CONTENT) | Non-commercial & ShareAlike (permission required for commercial resale/merch) |
 | **Third-Party Fonts & Libraries** | Pretendard & JetBrains Mono (SIL OFL 1.1), npm packages (MIT/ISC/Apache-2.0) | [**THIRD_PARTY_NOTICES.md**](THIRD_PARTY_NOTICES.md) | Excluded from author license; governed by each upstream license |
 
-- **Streaming, Video & Social Promotion Welcome**: Despite the `NC` clause in CC BY-NC 4.0, streamers, content creators, and community members are **explicitly welcome** to record, stream, review, screenshot, and share gameplay or promotional posts (including monetized YouTube/Twitch videos, LinkedIn posts, and blogs) with credit to `Bridge of Angels` / `Jin Ho Chung (@zinoch)`. See [`LICENSE-CONTENT`](LICENSE-CONTENT) for details.
+- **Streaming, Video & Social Promotion Welcome**: Despite the `NC`/`SA` clauses in CC BY-NC-SA 4.0, streamers, content creators, and community members are **explicitly welcome** to record, stream, review, screenshot, and share gameplay or promotional posts (including monetized YouTube/Twitch videos, LinkedIn posts, and blogs) with credit to `Bridge of Angels` / `Jin Ho Chung (@zinoch)`. See [`LICENSE-CONTENT`](LICENSE-CONTENT) for details.
 - **Trademarks & References**: Mentioned company or personal names are used strictly as historical/parody references and belong to their respective owners; no affiliation or endorsement is implied.
 - **Privacy (Zero-DB)**: Player nicknames and hand-drawn logos are kept strictly in ephemeral server memory (plus optional AES-256-GCM encrypted host browser backup for crash recovery) and automatically expire after 2 hours of inactivity.
 

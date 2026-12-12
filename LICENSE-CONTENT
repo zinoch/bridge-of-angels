@@ -11,7 +11,7 @@ Copyright (c) 2026 Jin Ho Chung (GitHub: @zinoch)
   (`server/`, `src/`, `shared/scoring.ts`, `shared/types.ts`, `scripts/`,
   `Dockerfile`, `render.yaml`, `vite.config.ts`).
 
-- Original Game Content & Branding (CC BY-NC 4.0):
+- Original Game Content & Branding (CC BY-NC-SA 4.0):
   Original game copy, rulebook/tutorial text, prompt decks, SVG brand artwork,
   procedural musical compositions/arrangements, and the "Bridge of Angels" game
   branding (including `shared/i18n.ts`, `shared/partyPrompts.ts`, `README.md`,
@@ -19,12 +19,14 @@ Copyright (c) 2026 Jin Ho Chung (GitHub: @zinoch)
   `src/components/shared/AngelBridgeMascot.tsx`, and the original chord/melody
   compositions in `src/lib/audio.ts`) are licensed under the:
 
-  Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)
-  https://creativecommons.org/licenses/by-nc/4.0/
+  Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)
+  https://creativecommons.org/licenses/by-nc-sa/4.0/
 
   Summary:
   - You may share and adapt the game content for non-commercial purposes with
-    appropriate attribution to `Jin Ho Chung (@zinoch) / Bridge of Angels`.
+    appropriate attribution to `Jin Ho Chung (@zinoch) / Bridge of Angels`,
+    provided that any adapted content is distributed under the same CC BY-NC-SA 4.0
+    license (ShareAlike).
   - Commercial resale, paid redistribution, or commercial merchandise using the
     original game content or branding requires prior written permission.
 
@@ -32,9 +34,9 @@ Copyright (c) 2026 Jin Ho Chung (GitHub: @zinoch)
 2. STREAMING, VIDEO, REVIEW & SOCIAL PROMOTION PERMISSION (EXPLICIT EXCEPTION)
 ================================================================================
 
-Notwithstanding the NonCommercial (NC) restriction in CC BY-NC 4.0, streamers,
-content creators, reviewers, journalists, and community members are explicitly
-granted permission to:
+Notwithstanding the NonCommercial (NC) and ShareAlike (SA) terms in CC BY-NC-SA 4.0,
+streamers, content creators, reviewers, journalists, and community members are
+explicitly granted permission to:
 
 - record, livestream, review, screenshot, and publish gameplay footage,
   commentary, demos, or promotional posts featuring Bridge of Angels; and
