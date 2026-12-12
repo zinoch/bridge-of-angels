@@ -1,0 +1,71 @@
+Bridge of Angels — Content License, Streaming Permission & Disclaimers
+Copyright (c) 2026 Jin Ho Chung (GitHub: @zinoch)
+
+================================================================================
+1. DUAL-LICENSE BOUNDARY (CODE vs. CONTENT)
+================================================================================
+
+- Source Code (MIT License — see `LICENSE`):
+  Application logic, server/client TypeScript code, scoring engine, WebSocket
+  and HTTP transport, build/deployment configs, and automated test suites
+  (`server/`, `src/`, `shared/scoring.ts`, `shared/types.ts`, `scripts/`,
+  `Dockerfile`, `render.yaml`, `vite.config.ts`).
+
+- Original Game Content & Branding (CC BY-NC 4.0):
+  Original game copy, rulebook/tutorial text, prompt decks, SVG brand artwork,
+  procedural musical compositions/arrangements, and the "Bridge of Angels" game
+  branding (including `shared/i18n.ts`, `shared/partyPrompts.ts`, `README.md`,
+  `src/components/shared/BrandEmblem.tsx`,
+  `src/components/shared/AngelBridgeMascot.tsx`, and the original chord/melody
+  compositions in `src/lib/audio.ts`) are licensed under the:
+
+  Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)
+  https://creativecommons.org/licenses/by-nc/4.0/
+
+  Summary:
+  - You may share and adapt the game content for non-commercial purposes with
+    appropriate attribution to `Jin Ho Chung (@zinoch) / Bridge of Angels`.
+  - Commercial resale, paid redistribution, or commercial merchandise using the
+    original game content or branding requires prior written permission.
+
+================================================================================
+2. STREAMING, VIDEO, REVIEW & SOCIAL PROMOTION PERMISSION (EXPLICIT EXCEPTION)
+================================================================================
+
+Notwithstanding the NonCommercial (NC) restriction in CC BY-NC 4.0, streamers,
+content creators, reviewers, journalists, and community members are explicitly
+granted permission to:
+
+- record, livestream, review, screenshot, and publish gameplay footage,
+  commentary, demos, or promotional posts featuring Bridge of Angels; and
+- monetize such videos, streams, articles, or posts through platform ad
+  revenue, sponsorships, or creator memberships (e.g., YouTube, Twitch,
+  LinkedIn, X, Instagram, personal blogs),
+
+provided that Bridge of Angels (`Jin Ho Chung / @zinoch`) is credited and no
+false official endorsement is implied.
+
+================================================================================
+3. INDEPENDENT NON-COMMERCIAL PERSONAL PROJECT
+================================================================================
+
+Bridge of Angels was created independently by Jin Ho Chung on personal time
+using personal equipment as a free-to-play, non-commercial personal portfolio
+and community party game. It has no payments, subscriptions, sponsorships, or
+advertisements, and is not affiliated with any employer or commercial entity.
+
+================================================================================
+4. THIRD-PARTY ASSETS & OPEN-SOURCE PACKAGES (EXCLUDED FROM ABOVE LICENSES)
+================================================================================
+
+Third-party fonts (`Pretendard`, `JetBrains Mono` — SIL OFL 1.1) and open-source
+npm packages (MIT / ISC / Apache-2.0) are excluded from the author's copyright
+and remain governed by their respective licenses. See `THIRD_PARTY_NOTICES.md`.
+
+================================================================================
+5. TRADEMARKS & HISTORICAL/PARODY REFERENCES
+================================================================================
+
+Mentioned company or personal names are used strictly as historical/parody
+references and belong to their respective owners; no affiliation or endorsement
+is implied.

@@ -19,39 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-================================================================================
-DUAL-LICENSE SCOPE, GAME CONTENT (CC BY-NC 4.0), AND TRADEMARK DISCLAIMER
-================================================================================
-
-1. Source Code — MIT License
-   All software source code, server logic, build scripts, and tests in this
-   repository are licensed under the MIT License above.
-
-2. Game Content, Rules Copy, Artwork & Branding — CC BY-NC 4.0
-   Original game copy, rulebook text, prompt decks, SVG illustrations, and
-   "Bridge of Angels" game branding (including `shared/i18n.ts`,
-   `shared/partyPrompts.ts`, `README.md`, and custom SVG assets) are licensed
-   under the Creative Commons Attribution-NonCommercial 4.0 International
-   License (CC BY-NC 4.0):
-   https://creativecommons.org/licenses/by-nc/4.0/
-
-   You may share and adapt the game content for non-commercial use with
-   appropriate attribution to the author (`Jin Ho Chung / @zinoch`).
-   Commercial reuse of the original game content or branding requires prior
-   written permission from the copyright holder.
-
-3. Independent Non-Commercial Personal Project
-   Bridge of Angels was created independently by Jin Ho Chung on personal time
-   using personal equipment as a free-to-play, non-commercial personal portfolio
-   and community party game. It has no payments, subscriptions, sponsorships, or
-   advertisements, and is not affiliated with any employer or commercial entity.
-
-4. Trademarks & Historical/Parody References
-   Mentioned company or personal names are used strictly as historical/parody
-   references and belong to their respective owners; no affiliation or
-   endorsement is implied.
-
-5. Third-Party Components & Fonts
-   See `THIRD_PARTY_NOTICES.md` for open-source packages and font licenses
-   (Pretendard, JetBrains Mono — SIL OFL 1.1; npm dependencies — MIT/ISC).
