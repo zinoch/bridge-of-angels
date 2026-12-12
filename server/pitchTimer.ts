@@ -24,6 +24,23 @@ export class PitchTimerController {
     this.running = false;
   }
 
+  public restore(
+    startupIds: string[],
+    durationSeconds: number,
+    currentIndex: number,
+    remainingSeconds: number,
+  ): void {
+    this.stopInterval();
+    this.startupIds = [...startupIds];
+    this.durationSeconds = Math.max(1, durationSeconds);
+    this.currentIndex =
+      this.startupIds.length > 0
+        ? Math.max(0, Math.min(this.startupIds.length - 1, currentIndex))
+        : 0;
+    this.remainingSeconds = Math.max(0, Math.min(600, remainingSeconds));
+    this.running = false;
+  }
+
   public getIds(): string[] {
     return [...this.startupIds];
   }

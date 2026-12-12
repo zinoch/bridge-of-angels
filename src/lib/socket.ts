@@ -127,3 +127,64 @@ export async function fetchPlayerStateHttpResult(
     return { status: 'error' };
   }
 }
+
+export async function fetchHostCheckpoint(
+  roomCode: string,
+  hostToken: string,
+): Promise<{ ok: true; roomCode: string; checkpoint: string; savedAt: number } | null> {
+  try {
+    const res = await fetch(apiUrl(`/api/rooms/${encodeURIComponent(roomCode)}/checkpoint`), {
+      headers: { 'x-host-token': hostToken },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      ok?: boolean;
+      roomCode?: string;
+      checkpoint?: string;
+      savedAt?: number;
+    };
+    if (data.ok && data.roomCode && data.checkpoint) {
+      return {
+        ok: true,
+        roomCode: data.roomCode,
+        checkpoint: data.checkpoint,
+        savedAt: data.savedAt ?? Date.now(),
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function restoreHostRoomHttp(
+  hostToken: string,
+  checkpoint: string,
+  clientId?: string,
+): Promise<{
+  ok: boolean;
+  error?: string;
+  roomCode?: string;
+  hostToken?: string;
+  restored?: boolean;
+  state?: HostRoomView;
+}> {
+  try {
+    const res = await fetch(apiUrl('/api/rooms/restore'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hostToken, checkpoint, clientId }),
+    });
+    return (await res.json()) as {
+      ok: boolean;
+      error?: string;
+      roomCode?: string;
+      hostToken?: string;
+      restored?: boolean;
+      state?: HostRoomView;
+    };
+  } catch {
+    return { ok: false, error: 'NETWORK_ERROR' };
+  }
+}
+

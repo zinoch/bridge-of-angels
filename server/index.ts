@@ -91,6 +91,12 @@ export function createAppServer(options?: AppServerOptions): AppServerInstance {
         return p.hostToken
           ? roomManager.reconnectHost(roomCode, String(p.hostToken), callerId)
           : roomManager.attachHostReadOnlyOrTakeover(roomCode, callerId);
+      case 'host:restore_room':
+        return roomManager.restoreRoomFromCheckpoint(
+          String(p.hostToken ?? ''),
+          String(p.checkpoint ?? ''),
+          callerId,
+        );
       case 'host:add_demo_bots':
         return roomManager.addDemoBots(roomCode, Number(p.count ?? 5));
       case 'host:kick_player':
@@ -179,6 +185,38 @@ export function createAppServer(options?: AppServerOptions): AppServerInstance {
     res.send(logo.data);
   });
 
+  // Zero-DB host checkpoint export (AES-256-GCM + gzip, keyed by hostToken)
+  app.get('/api/rooms/:code/checkpoint', (req, res) => {
+    const hostToken = String(req.header('x-host-token') || req.query.hostToken || '');
+    const out = roomManager.exportEncryptedCheckpoint(req.params.code, hostToken);
+    if (!out.ok) {
+      res.status(out.error === 'ROOM_NOT_FOUND' ? 404 : 401).json(out);
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(out);
+  });
+
+  // Zero-DB host checkpoint restore (larger body limit for up to 15 binary startup logos)
+  app.post('/api/rooms/restore', express.json({ limit: '4mb' }), (req, res) => {
+    const { hostToken, checkpoint, clientId } = (req.body ?? {}) as {
+      hostToken?: string;
+      checkpoint?: string;
+      clientId?: string;
+    };
+    const cid = String(clientId || `http_${Math.random().toString(36).slice(2, 10)}`);
+    const out = roomManager.restoreRoomFromCheckpoint(
+      String(hostToken ?? ''),
+      String(checkpoint ?? ''),
+      cid,
+    );
+    if (!out.ok) {
+      res.status(out.error === 'INVALID_HOST_TOKEN' ? 401 : 400).json(out);
+      return;
+    }
+    res.json({ ...out, state: roomManager.getRoomHostView(out.roomCode) });
+  });
+
   app.use(express.json({ limit: '1.5mb' }));
 
   app.get('/api/rooms/:code', (req, res) => {
@@ -249,6 +287,7 @@ export function createAppServer(options?: AppServerOptions): AppServerInstance {
 
     bind('host:create_room', true);
     bind('host:reconnect', true);
+    bind('host:restore_room', true);
     bind('player:join', true);
     bind('player:reconnect', true);
     for (const ev of HOST_EVENTS) bind(ev);

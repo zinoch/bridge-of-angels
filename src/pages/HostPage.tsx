@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, RefreshCw } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, KeyRound, PlusCircle, RefreshCw, X } from 'lucide-react';
 import type { Socket } from 'socket.io-client';
 import {
   GAME_PHASE_ORDER,
@@ -16,14 +16,25 @@ import {
 } from '@shared/types';
 import { useI18n } from '../lib/i18nContext';
 import {
+  apiUrl,
   createGameSocket,
   emitWithAck,
+  fetchHostCheckpoint,
   fetchHostStateHttp,
   isTransportFailure,
+  restoreHostRoomHttp,
   rpcCall,
   type ConnectionStatus,
 } from '../lib/socket';
-import { safeSessionGet, safeSessionSet } from '../lib/safeEnv';
+import {
+  getSafeSearchParam,
+  safeLocalGet,
+  safeLocalRemove,
+  safeLocalSet,
+  safeSessionGet,
+  safeSessionRemove,
+  safeSessionSet,
+} from '../lib/safeEnv';
 import { sfx, type BgmMood } from '../lib/audio';
 import { ControlsBar } from '../components/shared/ControlsBar';
 import { ConnectionBadge } from '../components/shared/ConnectionBadge';
@@ -49,7 +60,86 @@ interface HostPageProps {
   onConnectionChange?: (status: ConnectionStatus) => void;
 }
 
-const HOST_SESSION_KEY = 'boa_host_session';
+const HOST_SESSION_KEY = 'boa_host_session_v1';
+const LEGACY_HOST_SESSION_KEY = 'boa_host_session';
+const HOST_CHECKPOINT_PREFIX = 'boa_host_checkpoint_v1_';
+const HOST_SESSION_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours (matches server room TTL)
+
+interface StoredHostSession {
+  roomCode: string;
+  hostToken: string;
+  savedAt: number;
+}
+
+interface StoredHostCheckpoint {
+  roomCode: string;
+  hostToken: string;
+  checkpoint: string;
+  savedAt: number;
+}
+
+function readSavedHostSession(): StoredHostSession | null {
+  const raw =
+    safeLocalGet(HOST_SESSION_KEY) ??
+    safeSessionGet(HOST_SESSION_KEY) ??
+    safeSessionGet(LEGACY_HOST_SESSION_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<StoredHostSession>;
+    if (!parsed.roomCode || !parsed.hostToken) return null;
+    if (parsed.savedAt && Date.now() - parsed.savedAt > HOST_SESSION_TTL_MS) {
+      return null;
+    }
+    return {
+      roomCode: parsed.roomCode.toUpperCase(),
+      hostToken: parsed.hostToken,
+      savedAt: parsed.savedAt ?? Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function readStoredCheckpoint(roomCode: string): StoredHostCheckpoint | null {
+  const code = roomCode.trim().toUpperCase();
+  if (!code) return null;
+  const raw = safeLocalGet(`${HOST_CHECKPOINT_PREFIX}${code}`);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<StoredHostCheckpoint>;
+    if (!parsed.roomCode || !parsed.hostToken || !parsed.checkpoint) return null;
+    if (parsed.savedAt && Date.now() - parsed.savedAt > HOST_SESSION_TTL_MS) {
+      safeLocalRemove(`${HOST_CHECKPOINT_PREFIX}${code}`);
+      return null;
+    }
+    return {
+      roomCode: parsed.roomCode.toUpperCase(),
+      hostToken: parsed.hostToken,
+      checkpoint: parsed.checkpoint,
+      savedAt: parsed.savedAt ?? Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function pruneOldCheckpoints(keepRoomCode?: string): void {
+  try {
+    const keepKey = keepRoomCode ? `${HOST_CHECKPOINT_PREFIX}${keepRoomCode.toUpperCase()}` : '';
+    const keysToDelete: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith(HOST_CHECKPOINT_PREFIX) && k !== keepKey) {
+        keysToDelete.push(k);
+      }
+    }
+    for (const k of keysToDelete) {
+      window.localStorage.removeItem(k);
+    }
+  } catch {
+    // Ignore storage access errors in restricted environments
+  }
+}
 
 type HostResult = { ok: boolean; error?: string; roomCode?: string; hostToken?: string; state?: HostRoomView };
 
@@ -65,6 +155,11 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
     const [conn, setConn] = useState<ConnectionStatus>('connecting');
     const [initError, setInitError] = useState<string | null>(null);
     const [sessionExpired, setSessionExpired] = useState(false);
+    const [recoveryNotice, setRecoveryNotice] = useState<string | null>(null);
+    const [takeoverOpen, setTakeoverOpen] = useState(false);
+    const [takeoverCodeInput, setTakeoverCodeInput] = useState('');
+    const [takeoverError, setTakeoverError] = useState<string | null>(null);
+    const [takeoverBusy, setTakeoverBusy] = useState(false);
     const [reactions, setReactions] = useState<PitchReactionEvent[]>([]);
     const [stanceToasts, setStanceToasts] = useState<DebateStanceEntry[]>([]);
     const [curtain, setCurtain] = useState<{ visible: boolean; phaseNum: number; phase: GamePhase } | null>(
@@ -75,6 +170,10 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
     const stateRef = useRef<HostRoomView | null>(null);
     const prevPhaseRef = useRef<GamePhase | null>(null);
     const initializingRef = useRef<boolean>(false);
+    const restoringRef = useRef<boolean>(false);
+    const checkpointTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const checkpointInFlightRef = useRef<boolean>(false);
+    const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const seenReactionIdsRef = useRef<Set<string>>(new Set());
     const seenStanceKeysRef = useRef<Set<string>>(new Set());
     const onRoomReadyRef = useRef(onRoomReady);
@@ -83,6 +182,14 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
     onStateChangeRef.current = onStateChange;
     const onConnRef = useRef(onConnectionChange);
     onConnRef.current = onConnectionChange;
+
+    const showNotice = useCallback((msg: string) => {
+      setRecoveryNotice(msg);
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = setTimeout(() => {
+        setRecoveryNotice((curr) => (curr === msg ? null : curr));
+      }, 4800);
+    }, []);
 
     const updateConn = useCallback((next: ConnectionStatus) => {
       setConn((prev) => {
@@ -132,10 +239,53 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
       }, 1100);
     }, []);
 
+    const saveCheckpointNow = useCallback(async () => {
+      if (embedded || checkpointInFlightRef.current) return;
+      const code = roomCodeRef.current;
+      const token = hostTokenRef.current;
+      if (!code || !token) return;
+      checkpointInFlightRef.current = true;
+      try {
+        const res = await fetchHostCheckpoint(code, token);
+        if (res && res.roomCode === roomCodeRef.current) {
+          pruneOldCheckpoints(res.roomCode);
+          const record: StoredHostCheckpoint = {
+            roomCode: res.roomCode,
+            hostToken: token,
+            checkpoint: res.checkpoint,
+            savedAt: res.savedAt,
+          };
+          safeLocalSet(`${HOST_CHECKPOINT_PREFIX}${res.roomCode}`, JSON.stringify(record));
+        }
+      } finally {
+        checkpointInFlightRef.current = false;
+      }
+    }, [embedded]);
+
+    const scheduleCheckpointSave = useCallback(
+      (immediate = false) => {
+        if (embedded) return;
+        if (!roomCodeRef.current || !hostTokenRef.current) return;
+        if (checkpointTimerRef.current) {
+          clearTimeout(checkpointTimerRef.current);
+          checkpointTimerRef.current = null;
+        }
+        checkpointTimerRef.current = setTimeout(
+          () => {
+            checkpointTimerRef.current = null;
+            void saveCheckpointNow();
+          },
+          immediate ? 150 : 900,
+        );
+      },
+      [embedded, saveCheckpointNow],
+    );
+
     const applyHostState = useCallback(
       (next: HostRoomView) => {
         const prevPhase = prevPhaseRef.current;
-        if (prevPhase && prevPhase !== next.phase) {
+        const phaseChanged = Boolean(prevPhase && prevPhase !== next.phase);
+        if (phaseChanged) {
           if (prevPhase === 'PITCHING' || prevPhase === 'BOARD_DEBATE') {
             setReactions([]);
             setStanceToasts([]);
@@ -162,13 +312,21 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
         setState(next);
         onRoomReadyRef.current?.(next.roomCode);
         onStateChangeRef.current?.(next);
+        scheduleCheckpointSave(phaseChanged);
       },
-      [showReaction, showStanceToast, triggerCurtain],
+      [scheduleCheckpointSave, showReaction, showStanceToast, triggerCurtain],
     );
 
     const sendHostCommand = useCallback(
-      async <T extends HostResult>(event: string, payload?: Record<string, unknown>): Promise<T> => {
-        const body = hostTokenRef.current ? { ...(payload ?? {}), hostToken: hostTokenRef.current } : payload;
+      async <T extends HostResult>(
+        event: string,
+        payload?: Record<string, unknown>,
+        options?: { omitHostToken?: boolean },
+      ): Promise<T> => {
+        const body =
+          !options?.omitHostToken && hostTokenRef.current
+            ? { ...(payload ?? {}), hostToken: hostTokenRef.current }
+            : payload;
         const sock = socketRef.current;
         if (sock && sock.connected && !httpModeRef.current) {
           const res = await emitWithAck<T>(sock, event, body ?? {});
@@ -193,14 +351,80 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
 
     const rememberSession = useCallback(
       (roomCode: string, hostToken: string) => {
-        roomCodeRef.current = roomCode;
+        const code = roomCode.trim().toUpperCase();
+        roomCodeRef.current = code;
         hostTokenRef.current = hostToken;
         if (!embedded) {
-          safeSessionSet(HOST_SESSION_KEY, JSON.stringify({ roomCode, hostToken }));
+          const serialized = JSON.stringify({
+            roomCode: code,
+            hostToken,
+            savedAt: Date.now(),
+          } satisfies StoredHostSession);
+          safeLocalSet(HOST_SESSION_KEY, serialized);
+          safeSessionSet(HOST_SESSION_KEY, serialized);
         }
-        onRoomReadyRef.current?.(roomCode);
+        onRoomReadyRef.current?.(code);
       },
       [embedded],
+    );
+
+    const clearSavedSession = useCallback(
+      (codeToRemove?: string) => {
+        if (embedded) return;
+        safeLocalRemove(HOST_SESSION_KEY);
+        safeSessionRemove(HOST_SESSION_KEY);
+        safeSessionRemove(LEGACY_HOST_SESSION_KEY);
+        if (codeToRemove) {
+          safeLocalRemove(`${HOST_CHECKPOINT_PREFIX}${codeToRemove.toUpperCase()}`);
+        }
+      },
+      [embedded],
+    );
+
+    const tryRestoreFromLocalCheckpoint = useCallback(
+      async (code: string, tokenOverride?: string): Promise<boolean> => {
+        if (embedded || restoringRef.current) return false;
+        const stored = readStoredCheckpoint(code);
+        if (!stored) return false;
+        const token = tokenOverride || stored.hostToken;
+        if (!token) return false;
+
+        restoringRef.current = true;
+        try {
+          const sock = socketRef.current;
+          const clientId = sock?.connected && sock.id ? sock.id : httpClientIdRef.current;
+          const res = await restoreHostRoomHttp(token, stored.checkpoint, clientId);
+          if (!res.ok || !res.roomCode || !res.hostToken) {
+            return false;
+          }
+
+          rememberSession(res.roomCode, res.hostToken);
+          // Bind the live Socket.IO socket to the newly restored room so pushes resume immediately
+          if (sock && sock.connected && !httpModeRef.current) {
+            await emitWithAck<HostResult>(sock, 'host:reconnect', {
+              roomCode: res.roomCode,
+              hostToken: res.hostToken,
+            });
+          }
+          if (res.state) {
+            applyHostState(res.state);
+          } else {
+            const view = await fetchHostStateHttp(res.roomCode);
+            if (view) applyHostState(view);
+          }
+          setSessionExpired(false);
+          setInitError(null);
+          showNotice(
+            locale === 'ko'
+              ? `보드룸 ${res.roomCode} 세션이 자동 복구되었습니다!`
+              : `Boardroom ${res.roomCode} was automatically restored!`,
+          );
+          return true;
+        } finally {
+          restoringRef.current = false;
+        }
+      },
+      [applyHostState, embedded, locale, rememberSession, showNotice],
     );
 
     const initializeRoom = useCallback(async () => {
@@ -210,41 +434,199 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
 
       try {
         if (!embedded) {
-          const savedRaw = safeSessionGet(HOST_SESSION_KEY);
-          if (savedRaw) {
-            try {
-              const saved = JSON.parse(savedRaw) as { roomCode: string; hostToken: string };
-              if (saved.roomCode && saved.hostToken) {
-                hostTokenRef.current = saved.hostToken;
-                const rec = await sendHostCommand<HostResult>('host:reconnect', saved);
-                if (rec.ok && rec.roomCode) {
-                  rememberSession(rec.roomCode, saved.hostToken);
-                  if (rec.state) applyHostState(rec.state);
-                  else if (httpModeRef.current) {
-                    const view = await fetchHostStateHttp(rec.roomCode);
-                    if (view) applyHostState(view);
-                  }
-                  return;
-                }
-                hostTokenRef.current = '';
+          // 1) URL ?code=ABCD takeover (Scenario 1: reopen from another laptop/iPad or bookmark)
+          const urlCode = (getSafeSearchParam('code') || '').trim().toUpperCase();
+          if (/^[A-Z0-9]{4}$/.test(urlCode)) {
+            const savedForUrl = readSavedHostSession();
+            const matchingToken = savedForUrl?.roomCode === urlCode ? savedForUrl.hostToken : undefined;
+            const rec = await sendHostCommand<HostResult>(
+              'host:reconnect',
+              matchingToken ? { roomCode: urlCode, hostToken: matchingToken } : { roomCode: urlCode },
+              { omitHostToken: !matchingToken },
+            );
+            const resolvedToken = rec.hostToken || matchingToken;
+            if (rec.ok && rec.roomCode && resolvedToken) {
+              rememberSession(rec.roomCode, resolvedToken);
+              if (rec.state) applyHostState(rec.state);
+              else {
+                const view = await fetchHostStateHttp(rec.roomCode);
+                if (view) applyHostState(view);
               }
-            } catch {
-              hostTokenRef.current = '';
+              scheduleCheckpointSave(true);
+              showNotice(
+                locale === 'ko'
+                  ? `딜 코드 ${rec.roomCode} 보드룸을 이어받았습니다.`
+                  : `Connected as host to boardroom ${rec.roomCode}.`,
+              );
+              return;
             }
+            if (rec.error === 'ROOM_NOT_FOUND') {
+              const restored = await tryRestoreFromLocalCheckpoint(urlCode, matchingToken);
+              if (restored) return;
+            }
+          }
+
+          // 2) Auto-resume saved host session from localStorage/sessionStorage (survives closed tabs & restarts)
+          const saved = readSavedHostSession();
+          if (saved) {
+            hostTokenRef.current = saved.hostToken;
+            const rec = await sendHostCommand<HostResult>('host:reconnect', {
+              roomCode: saved.roomCode,
+              hostToken: saved.hostToken,
+            });
+            if (rec.ok && rec.roomCode) {
+              rememberSession(rec.roomCode, saved.hostToken);
+              if (rec.state) applyHostState(rec.state);
+              else if (httpModeRef.current) {
+                const view = await fetchHostStateHttp(rec.roomCode);
+                if (view) applyHostState(view);
+              }
+              scheduleCheckpointSave(true);
+              return;
+            }
+            if (rec.error === 'ROOM_NOT_FOUND') {
+              const restored = await tryRestoreFromLocalCheckpoint(saved.roomCode, saved.hostToken);
+              if (restored) return;
+              clearSavedSession(saved.roomCode);
+            }
+            hostTokenRef.current = '';
           }
         }
 
-        const created = await sendHostCommand<HostResult>('host:create_room');
+        const created = await sendHostCommand<HostResult>('host:create_room', undefined, {
+          omitHostToken: true,
+        });
         if (created.ok && created.roomCode && created.hostToken) {
           rememberSession(created.roomCode, created.hostToken);
           if (created.state) applyHostState(created.state);
+          scheduleCheckpointSave(true);
         } else {
           setInitError(created.error || 'CONNECTION_FAILED');
         }
       } finally {
         initializingRef.current = false;
       }
-    }, [applyHostState, embedded, rememberSession, sendHostCommand]);
+    }, [
+      applyHostState,
+      clearSavedSession,
+      embedded,
+      locale,
+      rememberSession,
+      scheduleCheckpointSave,
+      sendHostCommand,
+      showNotice,
+      tryRestoreFromLocalCheckpoint,
+    ]);
+
+    const handleTakeoverByCode = useCallback(
+      async (rawCode: string) => {
+        const code = rawCode.trim().toUpperCase();
+        if (!/^[A-Z0-9]{4}$/.test(code)) {
+          setTakeoverError(t.common.invalidRoom);
+          return;
+        }
+        setTakeoverBusy(true);
+        setTakeoverError(null);
+        try {
+          const rec = await sendHostCommand<HostResult>(
+            'host:reconnect',
+            { roomCode: code },
+            { omitHostToken: true },
+          );
+          if (rec.ok && rec.roomCode && rec.hostToken) {
+            prevPhaseRef.current = null;
+            rememberSession(rec.roomCode, rec.hostToken);
+            if (rec.state) {
+              applyHostState(rec.state);
+            } else {
+              const view = await fetchHostStateHttp(rec.roomCode);
+              if (view) applyHostState(view);
+            }
+            setSessionExpired(false);
+            setTakeoverOpen(false);
+            setTakeoverCodeInput('');
+            scheduleCheckpointSave(true);
+            showNotice(
+              locale === 'ko'
+                ? `딜 코드 ${rec.roomCode} 보드룸을 이어받았습니다.`
+                : `Connected as host to boardroom ${rec.roomCode}.`,
+            );
+            return;
+          }
+
+          if (rec.error === 'ROOM_NOT_FOUND') {
+            const restored = await tryRestoreFromLocalCheckpoint(code);
+            if (restored) {
+              setTakeoverOpen(false);
+              setTakeoverCodeInput('');
+              return;
+            }
+          }
+
+          setTakeoverError(
+            locale === 'ko'
+              ? `딜 코드 ${code}의 진행 중인 보드룸을 찾을 수 없습니다.`
+              : `No active boardroom found for deal code ${code}.`,
+          );
+        } finally {
+          setTakeoverBusy(false);
+        }
+      },
+      [
+        applyHostState,
+        locale,
+        rememberSession,
+        scheduleCheckpointSave,
+        sendHostCommand,
+        showNotice,
+        t.common.invalidRoom,
+        tryRestoreFromLocalCheckpoint,
+      ],
+    );
+
+    const handleStartFreshRoom = useCallback(async () => {
+      setTakeoverBusy(true);
+      setTakeoverError(null);
+      try {
+        clearSavedSession(roomCodeRef.current);
+        roomCodeRef.current = '';
+        hostTokenRef.current = '';
+        prevPhaseRef.current = null;
+        setSessionExpired(false);
+        const created = await sendHostCommand<HostResult>('host:create_room', undefined, {
+          omitHostToken: true,
+        });
+        if (created.ok && created.roomCode && created.hostToken) {
+          rememberSession(created.roomCode, created.hostToken);
+          if (created.state) applyHostState(created.state);
+          else {
+            const view = await fetchHostStateHttp(created.roomCode);
+            if (view) applyHostState(view);
+          }
+          scheduleCheckpointSave(true);
+          setTakeoverOpen(false);
+          setTakeoverCodeInput('');
+          showNotice(
+            locale === 'ko'
+              ? `새 보드룸 ${created.roomCode}이 열렸습니다.`
+              : `Opened fresh boardroom ${created.roomCode}.`,
+          );
+        } else {
+          setTakeoverError(created.error || t.common.errorGeneric);
+        }
+      } finally {
+        setTakeoverBusy(false);
+      }
+    }, [
+      applyHostState,
+      clearSavedSession,
+      locale,
+      rememberSession,
+      scheduleCheckpointSave,
+      sendHostCommand,
+      showNotice,
+      t.common.errorGeneric,
+    ]);
 
     useEffect(() => {
       const socket = createGameSocket();
@@ -256,16 +638,23 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
         setInitError(null);
         if (roomCodeRef.current && hostTokenRef.current) {
           // Socket (re)connected with a NEW socket.id → re-bind the host seat so pushes resume
+          const targetCode = roomCodeRef.current;
+          const targetToken = hostTokenRef.current;
           void emitWithAck<HostResult>(socket, 'host:reconnect', {
-            roomCode: roomCodeRef.current,
-            hostToken: hostTokenRef.current,
-          }).then((res) => {
+            roomCode: targetCode,
+            hostToken: targetToken,
+          }).then(async (res) => {
             if (!res.ok && res.error === 'ROOM_NOT_FOUND') {
+              // Server restarted mid-game → attempt automatic Zero-DB checkpoint resurrection!
+              const restored = await tryRestoreFromLocalCheckpoint(targetCode, targetToken);
+              if (restored) return;
+
               if (stateRef.current && stateRef.current.phase !== 'LOBBY') {
-                // Server restarted mid-game → notify host cleanly instead of silently wiping the screen
+                // No valid backup available → notify host cleanly instead of silently wiping the screen
                 setSessionExpired(true);
                 return;
               }
+              clearSavedSession(targetCode);
               roomCodeRef.current = '';
               hostTokenRef.current = '';
               void initializeRoom();
@@ -313,24 +702,47 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
 
       const pollTimer = setInterval(() => {
         if (httpModeRef.current && roomCodeRef.current) {
-          void fetchHostStateHttp(roomCodeRef.current).then((view) => {
-            if (view) {
-              updateConn('compat');
-              applyHostState(view);
-            } else {
-              updateConn('offline');
-            }
-          });
+          const code = roomCodeRef.current;
+          const token = hostTokenRef.current;
+          void fetch(apiUrl(`/api/rooms/${encodeURIComponent(code)}/host-state`))
+            .then(async (res) => {
+              if (res.status === 404) {
+                const restored = await tryRestoreFromLocalCheckpoint(code, token);
+                if (!restored && stateRef.current && stateRef.current.phase !== 'LOBBY') {
+                  setSessionExpired(true);
+                }
+                return;
+              }
+              if (!res.ok) {
+                updateConn('offline');
+                return;
+              }
+              const data = (await res.json()) as { ok: boolean; state?: HostRoomView };
+              if (data.ok && data.state) {
+                updateConn('compat');
+                applyHostState(data.state);
+              }
+            })
+            .catch(() => updateConn('offline'));
         }
       }, 1500);
 
       return () => {
         clearTimeout(fallbackTimer);
         clearInterval(pollTimer);
+        if (checkpointTimerRef.current) clearTimeout(checkpointTimerRef.current);
+        if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
         socket.disconnect();
         socketRef.current = null;
       };
-    }, [applyHostState, initializeRoom, showReaction, updateConn]);
+    }, [
+      applyHostState,
+      clearSavedSession,
+      initializeRoom,
+      showReaction,
+      tryRestoreFromLocalCheckpoint,
+      updateConn,
+    ]);
 
     // Phase-adaptive Palo Alto Stanford Garage ambient BGM (auto-ducks during live speaking timers)
     const currentPhase = state?.phase ?? 'LOBBY';
@@ -436,7 +848,27 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
               )}
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
+              {!embedded && (
+                <button
+                  id="host-takeover-open-btn"
+                  type="button"
+                  onClick={() => {
+                    sfx.tick();
+                    setTakeoverError(null);
+                    setTakeoverCodeInput('');
+                    setTakeoverOpen(true);
+                  }}
+                  className="btn-ghost inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs cursor-pointer whitespace-nowrap"
+                  title={locale === 'ko' ? '딜 코드로 보드룸 이어받기 / 새 보드룸' : 'Resume boardroom by code / New room'}
+                >
+                  <KeyRound className="w-3.5 h-3.5 text-[#d96b43]" />
+                  <span className="hidden sm:inline">
+                    {locale === 'ko' ? '딜 코드 이어받기' : 'Resume Code'}
+                  </span>
+                  <span className="sm:hidden">{locale === 'ko' ? '이어받기' : 'Resume'}</span>
+                </button>
+              )}
               {!embedded && <ConnectionBadge status={conn} />}
               {!embedded && <ControlsBar variant="stage" />}
             </div>
@@ -468,27 +900,58 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
         </header>
 
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+          {recoveryNotice && (
+            <div
+              role="status"
+              className="rounded-2xl bg-[#f4faf5] border border-[#2f855a]/25 px-4 py-2.5 flex items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#1f5c3e]">
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-[#2f855a]" />
+                <span>{recoveryNotice}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRecoveryNotice(null)}
+                className="text-[#1f5c3e]/70 hover:text-[#1f5c3e] p-1 cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
           {sessionExpired && (
             <div className="rounded-2xl bg-[#faf3e6] border border-[#d96b43]/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs sm:text-sm font-semibold text-[#1c1917]">
                 {locale === 'ko'
-                  ? '서버 인스턴스가 재시작되어 이전 보드룸 세션이 종료되었습니다. 새 보드룸을 열어 게임을 다시 시작하세요.'
-                  : 'The server restarted and cleared the previous in-memory room. Open a fresh boardroom to continue.'}
+                  ? '서버 인스턴스가 재시작되었고 이 브라우저에 복구 백업이 없어 이전 세션이 종료되었습니다.'
+                  : 'The server restarted and no local backup was available to restore the previous session.'}
               </p>
-              <button
-                type="button"
-                onClick={() => {
-                  sfx.tick();
-                  setSessionExpired(false);
-                  roomCodeRef.current = '';
-                  hostTokenRef.current = '';
-                  void initializeRoom();
-                }}
-                className="btn-terracotta px-4 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                {locale === 'ko' ? '새 보드룸 열기' : 'Open New Boardroom'}
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.tick();
+                    setTakeoverError(null);
+                    setTakeoverOpen(true);
+                  }}
+                  className="btn-ghost px-3.5 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <KeyRound className="w-3.5 h-3.5 text-[#d96b43]" />
+                  {locale === 'ko' ? '딜 코드 이어받기' : 'Resume by Code'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.tick();
+                    void handleStartFreshRoom();
+                  }}
+                  className="btn-terracotta px-4 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  {locale === 'ko' ? '새 보드룸 열기' : 'Open New Boardroom'}
+                </button>
+              </div>
             </div>
           )}
           {!state ? (
@@ -581,6 +1044,118 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
             </AnimatePresence>
           )}
         </main>
+
+        <AnimatePresence>
+          {takeoverOpen && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 bg-[#1c1917]/35 backdrop-blur-sm flex items-center justify-center p-4"
+              onClick={() => !takeoverBusy && setTakeoverOpen(false)}
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.96, y: 10 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.96, y: 10 }}
+                transition={{ duration: 0.2 }}
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-md rounded-3xl bg-white border border-[rgba(28,25,23,0.1)] shadow-[0_28px_70px_-24px_rgba(28,25,23,0.35)] p-6 space-y-5"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#d96b43]">
+                      {locale === 'ko' ? '호스트 보드룸 복구' : 'Host Boardroom Recovery'}
+                    </p>
+                    <h2 className="font-editorial text-[20px] text-[#1c1917] leading-snug">
+                      {locale === 'ko' ? '딜 코드로 보드룸 이어받기' : 'Resume Boardroom by Deal Code'}
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => !takeoverBusy && setTakeoverOpen(false)}
+                    className="btn-ghost p-1.5 cursor-pointer"
+                    aria-label="Close"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <p className="text-xs text-[#6e675f] leading-relaxed">
+                  {locale === 'ko'
+                    ? '탭이 닫혔거나 다른 노트북·아이패드에서 호스트 화면을 다시 열어야 할 때, 참가자 폰에 표시된 4자리 딜 코드를 입력하면 진행 중인 게임을 그대로 이어받습니다.'
+                    : 'Accidentally closed the tab or switching laptops? Enter the 4-letter deal code shown on players’ phones to take over the live boardroom.'}
+                </p>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void handleTakeoverByCode(takeoverCodeInput);
+                  }}
+                  className="space-y-3"
+                >
+                  <input
+                    id="host-takeover-code-input"
+                    type="text"
+                    inputMode="text"
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    autoFocus
+                    maxLength={4}
+                    value={takeoverCodeInput}
+                    onChange={(e) => {
+                      setTakeoverError(null);
+                      setTakeoverCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''));
+                    }}
+                    placeholder="ABCD"
+                    className="touch-target font-mono-tabular w-full rounded-2xl border border-[rgba(28,25,23,0.14)] bg-[#faf8f5] px-4 py-3 text-center text-[26px] font-bold tracking-[0.3em] uppercase text-[#1c1917] placeholder:text-[#1c1917]/20 focus:outline-none focus:border-[#d96b43] focus:ring-4 focus:ring-[#d96b43]/10"
+                  />
+
+                  {takeoverError && (
+                    <p className="text-xs font-semibold text-[#b4532f] bg-[#d96b43]/8 rounded-xl px-3 py-2">
+                      {takeoverError}
+                    </p>
+                  )}
+
+                  <button
+                    id="host-takeover-submit-btn"
+                    type="submit"
+                    disabled={takeoverBusy || takeoverCodeInput.trim().length !== 4}
+                    className="btn-terracotta touch-target w-full py-3 text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <KeyRound className="w-4 h-4" />
+                    {takeoverBusy
+                      ? locale === 'ko'
+                        ? '연결 중…'
+                        : 'Connecting…'
+                      : locale === 'ko'
+                        ? '이 딜 코드로 보드룸 열기'
+                        : 'Open This Boardroom'}
+                  </button>
+                </form>
+
+                <div className="pt-3 border-t border-[rgba(28,25,23,0.08)] flex items-center justify-between gap-3">
+                  <span className="text-[11.5px] text-[#6e675f]">
+                    {locale === 'ko' ? '완전히 새 게임을 시작할까요?' : 'Want to start a brand-new game?'}
+                  </span>
+                  <button
+                    id="host-start-fresh-btn"
+                    type="button"
+                    disabled={takeoverBusy}
+                    onClick={() => {
+                      sfx.tick();
+                      void handleStartFreshRoom();
+                    }}
+                    className="btn-ghost px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <PlusCircle className="w-3.5 h-3.5 text-[#a87b2d]" />
+                    {locale === 'ko' ? '새 보드룸 열기' : 'New Boardroom'}
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <ReactionToastLayer reactions={reactions} stanceToasts={stanceToasts} />
       </div>

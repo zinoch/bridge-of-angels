@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import type {
   CapTableEntry,
   DebateControlPayload,
@@ -98,6 +99,86 @@ interface RoomRecord {
   debateStances: Record<string, DebateStanceEntry>;
   botTimers: Set<NodeJS.Timeout>;
   recentReactions: PitchReactionEvent[]; // short ring buffer so HTTP-fallback hosts also see reactions
+}
+
+interface SerializedLogoCheckpoint {
+  startupId: string;
+  contentType: string;
+  dataBase64: string;
+  version: number;
+}
+
+interface SerializedTimerCheckpoint {
+  ids: string[];
+  currentIndex: number;
+  durationSeconds: number;
+  remainingSeconds: number;
+}
+
+interface SerializedRoomCheckpoint {
+  v: 1;
+  savedAt: number;
+  code: string;
+  hostToken: string;
+  phase: GamePhase;
+  roundNumber: number;
+  pitchDurationSeconds: PitchDurationOption;
+  nextJoinOrder: number;
+  players: InternalPlayer[];
+  startups: StartupInternal[];
+  logos: SerializedLogoCheckpoint[];
+  blindOrder: string[];
+  pitchOrder: string[];
+  brandBallots: Record<string, string[]>;
+  guesses: Record<string, Record<string, string>>;
+  pitchBallots: Record<string, string[]>;
+  ceoVotes: Record<string, string>;
+  brandLeaderboard: StartupScoreEntry[];
+  guessLeaderboard: GuessLeaderboardEntry[];
+  guessHighlights: GuessHighlights | null;
+  capTable: CapTableEntry[];
+  winningStartup: (StartupScoreEntry & { founderId: string; founderName: string }) | null;
+  finalOutcome: FinalOutcome | null;
+  activeVcQuestion: VcQuestionView | null;
+  usedVcQuestionIndices: number[];
+  debateStances: Record<string, DebateStanceEntry>;
+  pitchTimer?: SerializedTimerCheckpoint;
+  debateTimer?: SerializedTimerCheckpoint;
+}
+
+function deriveCheckpointKey(hostToken: string): Buffer {
+  return crypto.createHash('sha256').update(`boa-checkpoint-v1:${hostToken}`).digest();
+}
+
+function encryptRoomCheckpoint(hostToken: string, payload: SerializedRoomCheckpoint): string {
+  const key = deriveCheckpointKey(hostToken);
+  const iv = crypto.randomBytes(12);
+  const compressed = zlib.gzipSync(Buffer.from(JSON.stringify(payload), 'utf-8'));
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(compressed), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${iv.toString('base64')}.${tag.toString('base64')}.${encrypted.toString('base64')}`;
+}
+
+function decryptRoomCheckpoint(hostToken: string, blob: string): SerializedRoomCheckpoint | null {
+  try {
+    const parts = blob.split('.');
+    if (parts.length !== 3) return null;
+    const iv = Buffer.from(parts[0], 'base64');
+    const tag = Buffer.from(parts[1], 'base64');
+    const encrypted = Buffer.from(parts[2], 'base64');
+    if (iv.length !== 12 || tag.length !== 16 || encrypted.length === 0) return null;
+    const key = deriveCheckpointKey(hostToken);
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(tag);
+    const compressed = Buffer.concat([decipher.update(encrypted), decipher.final()]);
+    const json = zlib.gunzipSync(compressed).toString('utf-8');
+    const parsed = JSON.parse(json) as SerializedRoomCheckpoint;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 
 const MAX_LOGO_BYTES = 768 * 1024; // 768KB safety cap per startup logo
@@ -256,6 +337,215 @@ export class RoomManager {
     room.lastActivityAt = Date.now();
     this.broadcastRoom(room);
     return { ok: true, roomCode: room.code, hostToken: room.hostToken };
+  }
+
+  /**
+   * Exports an AES-256-GCM encrypted, gzip-compressed snapshot of the entire room keyed by hostToken.
+   * Stored in the host browser's localStorage so if Render restarts the container mid-game,
+   * the host automatically resurrects the exact same deal code & all player tokens (Zero-DB!).
+   */
+  public exportEncryptedCheckpoint(
+    roomCode: string,
+    hostToken: string,
+  ): { ok: true; roomCode: string; checkpoint: string; savedAt: number } | { ok: false; error: string } {
+    const room = this.rooms.get(roomCode.trim().toUpperCase());
+    if (!room) return { ok: false, error: 'ROOM_NOT_FOUND' };
+    if (!hostToken || room.hostToken !== hostToken) {
+      return { ok: false, error: 'INVALID_HOST_TOKEN' };
+    }
+
+    const savedAt = Date.now();
+    const pitchRaw = room.pitchTimer.getState();
+    const debateRaw = room.debateTimer.getState();
+
+    const snapshot: SerializedRoomCheckpoint = {
+      v: 1,
+      savedAt,
+      code: room.code,
+      hostToken: room.hostToken,
+      phase: room.phase,
+      roundNumber: room.roundNumber,
+      pitchDurationSeconds: room.pitchDurationSeconds,
+      nextJoinOrder: room.nextJoinOrder,
+      players: [...room.players.values()].map((p) => ({
+        ...p,
+        socketId: null,
+        connected: p.isBot,
+      })),
+      startups: [...room.startups.values()],
+      logos: [...room.logos.entries()].map(([startupId, logo]) => ({
+        startupId,
+        contentType: logo.contentType,
+        dataBase64: logo.data.toString('base64'),
+        version: logo.version,
+      })),
+      blindOrder: [...room.blindOrder],
+      pitchOrder: [...room.pitchOrder],
+      brandBallots: room.brandBallots,
+      guesses: room.guesses,
+      pitchBallots: room.pitchBallots,
+      ceoVotes: room.ceoVotes,
+      brandLeaderboard: room.brandLeaderboard,
+      guessLeaderboard: room.guessLeaderboard,
+      guessHighlights: room.guessHighlights,
+      capTable: room.capTable,
+      winningStartup: room.winningStartup,
+      finalOutcome: room.finalOutcome,
+      activeVcQuestion: room.activeVcQuestion,
+      usedVcQuestionIndices: [...room.usedVcQuestionIndices],
+      debateStances: room.debateStances,
+      pitchTimer: {
+        ids: room.pitchTimer.getIds(),
+        currentIndex: pitchRaw.currentIndex,
+        durationSeconds: pitchRaw.durationSeconds,
+        remainingSeconds: pitchRaw.remainingSeconds,
+      },
+      debateTimer: {
+        ids: room.debateTimer.getIds(),
+        currentIndex: debateRaw.currentIndex,
+        durationSeconds: debateRaw.durationSeconds,
+        remainingSeconds: debateRaw.remainingSeconds,
+      },
+    };
+
+    const checkpoint = encryptRoomCheckpoint(room.hostToken, snapshot);
+    return { ok: true, roomCode: room.code, checkpoint, savedAt };
+  }
+
+  /**
+   * Restores a room from a host-authenticated encrypted checkpoint after a server restart.
+   * Preserves exact roomCode, hostToken, all playerTokens, logos, ballots, guesses, and timers.
+   */
+  public restoreRoomFromCheckpoint(
+    hostToken: string,
+    checkpoint: string,
+    hostSocketId: string,
+  ): { ok: true; roomCode: string; hostToken: string; restored: boolean } | { ok: false; error: string } {
+    if (!hostToken || typeof checkpoint !== 'string' || !checkpoint) {
+      return { ok: false, error: 'INVALID_CHECKPOINT' };
+    }
+
+    const parsed = decryptRoomCheckpoint(hostToken, checkpoint);
+    if (!parsed || parsed.v !== 1 || parsed.hostToken !== hostToken) {
+      return { ok: false, error: 'INVALID_CHECKPOINT' };
+    }
+    const code = String(parsed.code ?? '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{4}$/.test(code) || !GAME_PHASE_ORDER.includes(parsed.phase)) {
+      return { ok: false, error: 'INVALID_CHECKPOINT' };
+    }
+
+    // If the room is ALREADY live on this server with the matching hostToken, simply rebind!
+    const existing = this.rooms.get(code);
+    if (existing) {
+      if (existing.hostToken !== hostToken) {
+        return { ok: false, error: 'INVALID_HOST_TOKEN' };
+      }
+      existing.hostSocketId = hostSocketId;
+      existing.lastActivityAt = Date.now();
+      this.broadcastRoom(existing);
+      return { ok: true, roomCode: existing.code, hostToken: existing.hostToken, restored: false };
+    }
+
+    const pitchTimer = new PitchTimerController(parsed.pitchDurationSeconds || 120, (timerState) => {
+      this.broadcaster.emitPitchTick(code, timerState);
+      const r = this.rooms.get(code);
+      if (r && r.phase === 'PITCHING') {
+        this.broadcastRoom(r);
+      }
+    });
+    if (parsed.pitchTimer) {
+      pitchTimer.restore(
+        parsed.pitchTimer.ids ?? [],
+        parsed.pitchTimer.durationSeconds ?? 120,
+        parsed.pitchTimer.currentIndex ?? 0,
+        parsed.pitchTimer.remainingSeconds ?? 120,
+      );
+    }
+
+    const debateTimer = new PitchTimerController(BOARD_DEBATE_SECONDS, () => {
+      const r = this.rooms.get(code);
+      if (!r) return;
+      this.broadcaster.emitDebateTick(code, this.getDebateTimerState(r));
+      if (r.phase === 'BOARD_DEBATE') {
+        this.broadcastRoom(r);
+      }
+    });
+    if (parsed.debateTimer) {
+      debateTimer.restore(
+        parsed.debateTimer.ids ?? [],
+        parsed.debateTimer.durationSeconds ?? BOARD_DEBATE_SECONDS,
+        parsed.debateTimer.currentIndex ?? 0,
+        parsed.debateTimer.remainingSeconds ?? BOARD_DEBATE_SECONDS,
+      );
+    }
+
+    const players = new Map<string, InternalPlayer>();
+    for (const p of (parsed.players ?? []).slice(0, 15)) {
+      players.set(p.id, {
+        ...p,
+        socketId: null,
+        connected: Boolean(p.isBot),
+      });
+    }
+
+    const startups = new Map<string, StartupInternal>();
+    for (const st of parsed.startups ?? []) {
+      startups.set(st.id, { ...st });
+    }
+
+    const logos = new Map<string, StoredLogo>();
+    for (const l of parsed.logos ?? []) {
+      const buf = Buffer.from(l.dataBase64, 'base64');
+      if (buf.length > 0 && buf.length <= MAX_LOGO_BYTES) {
+        logos.set(l.startupId, {
+          contentType: l.contentType,
+          data: buf,
+          version: l.version || 1,
+        });
+      }
+    }
+
+    const now = Date.now();
+    const room: RoomRecord = {
+      code,
+      hostToken: parsed.hostToken,
+      hostSocketId,
+      phase: parsed.phase,
+      roundNumber: parsed.roundNumber || 1,
+      pitchDurationSeconds: parsed.pitchDurationSeconds || 120,
+      createdAt: parsed.savedAt || now,
+      lastActivityAt: now,
+      players,
+      nextJoinOrder: parsed.nextJoinOrder || players.size + 1,
+      startups,
+      logos,
+      blindOrder: parsed.blindOrder ?? [],
+      pitchOrder: parsed.pitchOrder ?? [],
+      brandBallots: parsed.brandBallots ?? {},
+      guesses: parsed.guesses ?? {},
+      pitchBallots: parsed.pitchBallots ?? {},
+      ceoVotes: parsed.ceoVotes ?? {},
+      brandLeaderboard: parsed.brandLeaderboard ?? [],
+      guessLeaderboard: parsed.guessLeaderboard ?? [],
+      guessHighlights: parsed.guessHighlights ?? null,
+      capTable: parsed.capTable ?? [],
+      winningStartup: parsed.winningStartup ?? null,
+      finalOutcome: parsed.finalOutcome ?? null,
+      pitchTimer,
+      activeVcQuestion: parsed.activeVcQuestion ?? null,
+      usedVcQuestionIndices: new Set(parsed.usedVcQuestionIndices ?? []),
+      debateTimer,
+      debateStances: parsed.debateStances ?? {},
+      botTimers: new Set(),
+      recentReactions: [],
+    };
+
+    this.rooms.set(code, room);
+    console.info(
+      `[Bridge of Angels] Restored room ${code} from host checkpoint (phase=${room.phase}, players=${room.players.size}, logos=${room.logos.size})`,
+    );
+    this.broadcastRoom(room);
+    return { ok: true, roomCode: room.code, hostToken: room.hostToken, restored: true };
   }
 
   public joinPlayer(

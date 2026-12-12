@@ -68,8 +68,11 @@ export const PlayPage = React.forwardRef<PlayControllerHandle, PlayPageProps>(
     const [nameInput, setNameInput] = useState(autoJoinName ?? '');
     const [errorMsg, setErrorMsg] = useState('');
     const [joining, setJoining] = useState(false);
+    const [recoveringRoom, setRecoveringRoom] = useState(false);
     const joiningRef = useRef(false);
     const autoJoinedCodeRef = useRef<string>('');
+    const recoveryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const recoveryAttemptsRef = useRef<number>(0);
 
     const sessionRef = useRef<{ roomCode: string; playerToken: string } | null>(null);
     const onConnRef = useRef(onConnectionChange);
@@ -93,10 +96,23 @@ export const PlayPage = React.forwardRef<PlayControllerHandle, PlayPageProps>(
       }
     }, [embedded]);
 
-    const applyPlayerState = useCallback((next: PlayerRoomView) => {
-      stateRef.current = next;
-      setState(next);
+    const clearRecoveryGrace = useCallback(() => {
+      if (recoveryTimerRef.current) {
+        clearTimeout(recoveryTimerRef.current);
+        recoveryTimerRef.current = null;
+      }
+      recoveryAttemptsRef.current = 0;
+      setRecoveringRoom(false);
     }, []);
+
+    const applyPlayerState = useCallback(
+      (next: PlayerRoomView) => {
+        clearRecoveryGrace();
+        stateRef.current = next;
+        setState(next);
+      },
+      [clearRecoveryGrace],
+    );
 
     const sendPlayerCommand = useCallback(
       async <T extends PlayerResult>(event: string, payload: Record<string, unknown>): Promise<T> => {
@@ -120,6 +136,7 @@ export const PlayPage = React.forwardRef<PlayControllerHandle, PlayPageProps>(
     );
 
     const handleSessionLost = useCallback(() => {
+      clearRecoveryGrace();
       sessionRef.current = null;
       stateRef.current = null;
       setState(null);
@@ -132,15 +149,59 @@ export const PlayPage = React.forwardRef<PlayControllerHandle, PlayPageProps>(
           ? '이전 게임 세션이 종료되었습니다. 보드룸의 새 딜 코드를 입력해 주세요.'
           : 'The previous game session ended. Enter the new deal code from the boardroom screen.',
       );
-    }, [embedded, locale]);
+    }, [clearRecoveryGrace, embedded, locale]);
+
+    /**
+     * When a server instance restarts, phones often reconnect ~500ms before the host finishes
+     * resurrecting the room from its encrypted localStorage checkpoint. Hold the player's screen
+     * for a ~10s grace window (4 retries x 2.5s) before booting them back to the join form.
+     */
+    const scheduleRecoveryRetry = useCallback(
+      (session: { roomCode: string; playerToken: string }) => {
+        if (!stateRef.current) {
+          handleSessionLost();
+          return;
+        }
+        if (recoveryTimerRef.current) return; // retry already scheduled
+        if (recoveryAttemptsRef.current >= 4) {
+          handleSessionLost();
+          return;
+        }
+        recoveryAttemptsRef.current += 1;
+        setRecoveringRoom(true);
+        recoveryTimerRef.current = setTimeout(() => {
+          recoveryTimerRef.current = null;
+          const active = sessionRef.current ?? session;
+          if (!active) return;
+          void sendPlayerCommand<PlayerResult>('player:reconnect', active).then((res) => {
+            if (res.ok) {
+              clearRecoveryGrace();
+              if (!res.state) {
+                void fetchPlayerStateHttp(active.roomCode, active.playerToken).then((view) => {
+                  if (view) applyPlayerState(view);
+                });
+              }
+              return;
+            }
+            if (res.error === 'ROOM_NOT_FOUND' || res.error === 'PLAYER_NOT_FOUND') {
+              scheduleRecoveryRetry(active);
+            }
+          });
+        }, 2500);
+      },
+      [applyPlayerState, clearRecoveryGrace, handleSessionLost, sendPlayerCommand],
+    );
 
     const tryReconnect = useCallback(async () => {
       const active = sessionRef.current;
       if (active) {
         const res = await sendPlayerCommand<PlayerResult>('player:reconnect', active);
-        if (res.ok) return true;
+        if (res.ok) {
+          clearRecoveryGrace();
+          return true;
+        }
         if (res.error === 'ROOM_NOT_FOUND' || res.error === 'PLAYER_NOT_FOUND') {
-          handleSessionLost();
+          scheduleRecoveryRetry(active);
           return false;
         }
       }
@@ -155,10 +216,15 @@ export const PlayPage = React.forwardRef<PlayControllerHandle, PlayPageProps>(
                 const res = await sendPlayerCommand<PlayerResult>('player:reconnect', parsed);
                 if (res.ok) {
                   sessionRef.current = parsed;
+                  clearRecoveryGrace();
                   return true;
                 }
                 if (res.error === 'ROOM_NOT_FOUND' || res.error === 'PLAYER_NOT_FOUND') {
-                  safeLocalRemove(PLAYER_TOKEN_KEY);
+                  if (stateRef.current) {
+                    scheduleRecoveryRetry(parsed);
+                  } else {
+                    safeLocalRemove(PLAYER_TOKEN_KEY);
+                  }
                 }
               }
             }
@@ -168,7 +234,7 @@ export const PlayPage = React.forwardRef<PlayControllerHandle, PlayPageProps>(
         }
       }
       return false;
-    }, [embedded, handleSessionLost, sendPlayerCommand]);
+    }, [clearRecoveryGrace, embedded, scheduleRecoveryRetry, sendPlayerCommand]);
 
     const performJoin = useCallback(
       async (codeRaw: string, nameRaw: string): Promise<boolean> => {
@@ -265,15 +331,16 @@ export const PlayPage = React.forwardRef<PlayControllerHandle, PlayPageProps>(
 
       const pollTimer = setInterval(() => {
         if (httpModeRef.current && sessionRef.current) {
+          const active = sessionRef.current;
           void fetchPlayerStateHttpResult(
-            sessionRef.current.roomCode,
-            sessionRef.current.playerToken,
+            active.roomCode,
+            active.playerToken,
           ).then((res) => {
             if (res.status === 'ok') {
               updateConn('compat');
               applyPlayerState(res.state);
             } else if (res.status === 'not_found') {
-              handleSessionLost();
+              scheduleRecoveryRetry(active);
             } else {
               updateConn('offline');
             }
@@ -293,11 +360,12 @@ export const PlayPage = React.forwardRef<PlayControllerHandle, PlayPageProps>(
 
       return () => {
         clearInterval(pollTimer);
+        if (recoveryTimerRef.current) clearTimeout(recoveryTimerRef.current);
         document.removeEventListener('visibilitychange', handleVisibility);
         socket.disconnect();
         socketRef.current = null;
       };
-    }, [applyPlayerState, handleSessionLost, tryReconnect, updateConn]);
+    }, [applyPlayerState, scheduleRecoveryRetry, tryReconnect, updateConn]);
 
     const handleJoinSubmit = async (e: React.FormEvent) => {
       e.preventDefault();
@@ -342,13 +410,26 @@ export const PlayPage = React.forwardRef<PlayControllerHandle, PlayPageProps>(
 
           <div className="flex items-center gap-1.5 shrink-0">
             {!embedded && (
-              <span className={`w-2 h-2 rounded-full ${isDown ? 'bg-[#d96b43] animate-pulse' : conn === 'connecting' ? 'bg-[#c8963e]' : 'bg-[#34a853]'}`} title={conn} />
+              <span className={`w-2 h-2 rounded-full ${isDown ? 'bg-[#d96b43] animate-pulse' : conn === 'connecting' || recoveringRoom ? 'bg-[#c8963e] animate-pulse' : 'bg-[#34a853]'}`} title={conn} />
             )}
             {!embedded && <ControlsBar variant="phone" showSound={false} />}
           </div>
         </header>
 
-        {isDown && state && (
+        {recoveringRoom && state && (
+          <div className="px-4 pt-3">
+            <div className="w-full rounded-2xl bg-[#faf3e6] border border-[#c8963e]/35 px-3.5 py-2 text-center text-[11.5px] font-semibold text-[#7a5819] flex items-center justify-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-[#c8963e] animate-pulse" />
+              <span>
+                {locale === 'ko'
+                  ? '보드룸 복구 확인 중… 잠시만 기다려 주세요'
+                  : 'Checking boardroom recovery… please hold on'}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {isDown && !recoveringRoom && state && (
           <div className="px-4 pt-3">
             <ConnectionBadge status={conn} className="w-full justify-center" />
           </div>
