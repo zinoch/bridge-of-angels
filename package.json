@@ -1,6 +1,7 @@
 {
   "name": "bridge-of-angels",
   "version": "1.0.0",
+  "author": "Jin Ho Chung (https://github.com/zinoch)",
   "license": "MIT",
   "private": true,
   "type": "module",

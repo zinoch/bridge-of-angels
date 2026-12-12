@@ -19,8 +19,8 @@ export const LegalFooter: React.FC<LegalFooterProps> = ({
       >
         <p className="font-semibold text-[#4a443d]">
           {locale === 'ko'
-            ? '© 2026 zinoch · Bridge of Angels (비상업 무료 커뮤니티 프로젝트) · 소스코드: MIT License · 게임 콘텐츠/규칙/일러스트: CC BY-NC 4.0'
-            : '© 2026 zinoch · Bridge of Angels (Non-commercial, free-to-play project) · Code: MIT License · Game content & rules: CC BY-NC 4.0'}
+            ? '© 2026 정진호 (Jin Ho Chung) · Bridge of Angels (독립 비상업 무료 프로젝트) · 소스코드: MIT · 게임 콘텐츠/규칙: CC BY-NC 4.0'
+            : '© 2026 Jin Ho Chung (@zinoch) · Bridge of Angels (Independent non-commercial, free-to-play project) · Code: MIT · Content: CC BY-NC 4.0'}
         </p>
         <p>
           {locale === 'ko'
@@ -42,11 +42,11 @@ export const LegalFooter: React.FC<LegalFooterProps> = ({
     >
       {locale === 'ko' ? (
         <span>
-          © 2026 zinoch · Bridge of Angels (비상업 무료) · 코드 MIT / 콘텐츠 CC BY-NC 4.0 · 데이터 임시 보관(Zero-DB)
+          © 2026 정진호 (Jin Ho Chung) · Bridge of Angels (비상업 무료) · 코드 MIT / 콘텐츠 CC BY-NC 4.0 · 데이터 임시 보관(Zero-DB)
         </span>
       ) : (
         <span>
-          © 2026 zinoch · Bridge of Angels (Non-commercial) · Code MIT / Content CC BY-NC 4.0 · Ephemeral Zero-DB
+          © 2026 Jin Ho Chung · Bridge of Angels (Non-commercial) · Code MIT / Content CC BY-NC 4.0 · Ephemeral Zero-DB
         </span>
       )}
     </footer>

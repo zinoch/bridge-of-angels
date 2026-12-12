@@ -105,9 +105,9 @@ docker run -p 3000:3000 bridge-of-angels
 
 ## License, Attribution & Disclaimers
 
-- **Non-Commercial Personal Project**: Bridge of Angels is a free-to-play, non-commercial personal portfolio and community party game with no payments, subscriptions, or advertisements.
+- **Independent Non-Commercial Personal Project**: Created independently by **Jin Ho Chung** (`@zinoch`) on personal time using personal equipment as a free-to-play, non-commercial personal portfolio and community party game (no payments, subscriptions, sponsorships, or advertisements; not affiliated with any employer or commercial entity).
 - **Dual License** (see [`LICENSE`](LICENSE)):
-  - **Source Code**: Licensed under the **MIT License** (`Copyright (c) 2026 zinoch`).
+  - **Source Code**: Licensed under the **MIT License** (`Copyright (c) 2026 Jin Ho Chung`).
   - **Original Game Content, Rules Copy, Prompt Decks & Branding**: Licensed under **Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)**.
 - **Third-Party Fonts & Open-Source Packages**: See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) (Pretendard & JetBrains Mono under SIL OFL 1.1; npm packages under MIT/ISC/Apache-2.0).
 - **Trademarks & References**: Mentioned company or personal names are used strictly as historical/parody references and belong to their respective owners; no affiliation or endorsement is implied.
