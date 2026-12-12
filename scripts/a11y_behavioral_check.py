@@ -210,15 +210,15 @@ def main() -> int:
             else:
                 checks_passed.append("SC 1.4.4 viewport allows pinch-to-zoom")
 
-            # SC 3.1.1 html lang sync on KR <-> EN toggle
+            # SC 3.1.1 html lang sync on EN <-> KR toggle (default is English)
             lang_before = page.evaluate("document.documentElement.lang")
             page.locator("#lang-toggle-stage").click()
             lang_after = page.evaluate("document.documentElement.lang")
-            if lang_before == lang_after or lang_after != "en":
-                aa_failures.append(f"[SC 3.1.1 Language] <html lang> did not switch to 'en' (got '{lang_after}')")
+            if lang_before != "en" or lang_after != "ko":
+                aa_failures.append(f"[SC 3.1.1 Language] <html lang> expected 'en'->'ko' (got '{lang_before}'->'{lang_after}')")
             else:
-                checks_passed.append("SC 3.1.1 <html lang> dynamically syncs ko <-> en")
-            page.locator("#lang-toggle-stage").click()  # restore ko
+                checks_passed.append("SC 3.1.1 <html lang> defaults to 'en' and dynamically syncs en <-> ko")
+            page.locator("#lang-toggle-stage").click()  # restore en
 
             check_accessible_names(page, "/ (desktop)", aa_failures)
             focused_count = check_focus_visible_behavioral(page, "/ (desktop)", 14, aa_failures)
@@ -276,7 +276,7 @@ def main() -> int:
             phone = ctx_phone.new_page()
             phone.on("pageerror", lambda err: console_errors.append(f"pageerror(/play): {err}"))
             phone.goto(f"{base_url}/play?code={room_code}", wait_until="networkidle")
-            phone.locator("#play-name-input").fill("테스터엔젤")
+            phone.locator("#play-name-input").fill("AngelTester")
             phone.locator("#play-join-btn").click()
             phone.locator("#play-phase-title").wait_for(state="visible", timeout=6000)
 
@@ -308,7 +308,7 @@ def main() -> int:
                 aa_failures.append("[Regression RankBallot] Submit button stayed disabled after picking 3 startups")
 
             # Keyboard ArrowUp reorder test on rank #2 handle
-            drag_handles = phone.locator('button[aria-label*="순서 바꾸기"]')
+            drag_handles = phone.locator('button[aria-label*="reorder"]')
             before_first = drag_handles.nth(0).get_attribute("aria-label") or ""
             drag_handles.nth(1).focus()
             phone.keyboard.press("ArrowUp")

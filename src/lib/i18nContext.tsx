@@ -16,7 +16,7 @@ const LOCALE_STORAGE_KEY = 'boa_locale';
 export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [locale, setLocaleState] = useState<Locale>(() => {
     const saved = safeLocalGet(LOCALE_STORAGE_KEY);
-    return saved === 'en' ? 'en' : 'ko';
+    return saved === 'ko' ? 'ko' : 'en';
   });
 
   useEffect(() => {

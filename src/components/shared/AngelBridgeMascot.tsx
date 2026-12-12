@@ -7,9 +7,8 @@ interface AngelBridgeMascotProps {
 
 /**
  * Minimal, serene animated SVG mark:
- * 5 tiny harmonious warm-tone crosses (representing the 5 final boardroom roles:
- * Founder, Chairman, CEO, Mentor, Auditor) floating gently over the suspension bridge.
- * Zero external image assets.
+ * 5 floating warm-tone universal voting/game symbols (○ approve, △ debate, × pass)
+ * drifting gently over the suspension bridge. Zero external image assets.
  */
 export const AngelBridgeMascot: React.FC<AngelBridgeMascotProps> = ({
   compact = false,
@@ -29,19 +28,22 @@ export const AngelBridgeMascot: React.FC<AngelBridgeMascotProps> = ({
         className="overflow-visible"
       >
         <style>{`
-          @keyframes boaCrossBob {
+          @keyframes boaMarkBob {
             0%, 100% { transform: translateY(0px); opacity: 0.88; }
             50% { transform: translateY(-4px); opacity: 1; }
           }
-          .boa-c1 { animation: boaCrossBob 3.1s ease-in-out infinite 0s; }
-          .boa-c2 { animation: boaCrossBob 3.4s ease-in-out infinite 0.55s; }
-          .boa-c3 { animation: boaCrossBob 3.0s ease-in-out infinite 1.1s; }
-          .boa-c4 { animation: boaCrossBob 3.5s ease-in-out infinite 1.65s; }
-          .boa-c5 { animation: boaCrossBob 3.2s ease-in-out infinite 2.2s; }
+          .boa-m1 { animation: boaMarkBob 3.1s ease-in-out infinite 0s; }
+          .boa-m2 { animation: boaMarkBob 3.4s ease-in-out infinite 0.55s; }
+          .boa-m3 { animation: boaMarkBob 3.0s ease-in-out infinite 1.1s; }
+          .boa-m4 { animation: boaMarkBob 3.5s ease-in-out infinite 1.65s; }
+          .boa-m5 { animation: boaMarkBob 3.2s ease-in-out infinite 2.2s; }
+          @media (prefers-reduced-motion: reduce) {
+            .boa-m1, .boa-m2, .boa-m3, .boa-m4, .boa-m5 { animation: none; }
+          }
         `}</style>
 
         {/* Soft ambient warm glow above bridge */}
-        <ellipse cx="110" cy="24" rx="44" ry="16" fill="#D96B43" fillOpacity="0.06" />
+        <ellipse cx="110" cy="24" rx="46" ry="16" fill="#D96B43" fillOpacity="0.06" />
 
         {/* Subtle vertical suspender cables */}
         <g stroke="#1C1917" strokeOpacity="0.13" strokeWidth="1.2" strokeLinecap="round">
@@ -86,35 +88,31 @@ export const AngelBridgeMascot: React.FC<AngelBridgeMascotProps> = ({
         <line x1="74" y1="69" x2="104" y2="69" stroke="#C8963E" strokeOpacity="0.3" strokeWidth="1.5" strokeLinecap="round" />
         <line x1="114" y1="69" x2="146" y2="69" stroke="#D96B43" strokeOpacity="0.22" strokeWidth="1.5" strokeLinecap="round" />
 
-        {/* 5 small minimalist crosses in harmonious warm tones gently floating over the bridge */}
-        {/* 1. Far left — Warm Apricot */}
-        <g className="boa-c1" stroke="#E89265" strokeWidth="2" strokeLinecap="round">
-          <line x1="75" y1="22" x2="75" y2="33" />
-          <line x1="71" y1="26" x2="79" y2="26" />
+        {/* 5 floating universal boardroom/game symbols (○ △ ×) in harmonious warm tones */}
+        {/* 1. Far left — ○ (Warm Apricot) */}
+        <g className="boa-m1" stroke="#E89265" strokeWidth="2" strokeLinecap="round">
+          <circle cx="74" cy="27" r="4.2" />
         </g>
 
-        {/* 2. Mid left — Champagne Gold */}
-        <g className="boa-c2" stroke="#C8963E" strokeWidth="2.1" strokeLinecap="round">
-          <line x1="92" y1="15" x2="92" y2="28" />
-          <line x1="87.5" y1="19.5" x2="96.5" y2="19.5" />
+        {/* 2. Mid left — △ (Champagne Gold) */}
+        <g className="boa-m2" stroke="#C8963E" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <polygon points="92,16.5 97.2,26 86.8,26" />
         </g>
 
-        {/* 3. Center — Terracotta Coral (focal) */}
-        <g className="boa-c3" stroke="#D96B43" strokeWidth="2.4" strokeLinecap="round">
-          <line x1="110" y1="10" x2="110" y2="27" />
-          <line x1="104.5" y1="16" x2="115.5" y2="16" />
+        {/* 3. Center focal — ○ (Terracotta Coral) */}
+        <g className="boa-m3" stroke="#D96B43" strokeWidth="2.5" strokeLinecap="round">
+          <circle cx="110" cy="18.5" r="6" />
         </g>
 
-        {/* 4. Mid right — Warm Sand Gold */}
-        <g className="boa-c4" stroke="#D4A359" strokeWidth="2.1" strokeLinecap="round">
-          <line x1="128" y1="15" x2="128" y2="28" />
-          <line x1="123.5" y1="19.5" x2="132.5" y2="19.5" />
+        {/* 4. Mid right — × (Warm Sand Gold) */}
+        <g className="boa-m4" stroke="#D4A359" strokeWidth="2.1" strokeLinecap="round">
+          <line x1="124" y1="17.5" x2="132" y2="25.5" />
+          <line x1="132" y1="17.5" x2="124" y2="25.5" />
         </g>
 
-        {/* 5. Far right — Muted Sienna */}
-        <g className="boa-c5" stroke="#B86442" strokeWidth="2" strokeLinecap="round">
-          <line x1="145" y1="22" x2="145" y2="33" />
-          <line x1="141" y1="26" x2="149" y2="26" />
+        {/* 5. Far right — △ (Muted Sienna) */}
+        <g className="boa-m5" stroke="#B86442" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <polygon points="146,22.5 150.4,30.5 141.6,30.5" />
         </g>
       </svg>
     </div>

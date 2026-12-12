@@ -314,14 +314,23 @@ export function createAppServer(options?: AppServerOptions): AppServerInstance {
     ];
     const distDir = candidateDistDirs.find((dir) => fs.existsSync(path.join(dir, 'index.html')));
     if (distDir) {
+      const indexHtmlTemplate = fs.readFileSync(path.join(distDir, 'index.html'), 'utf-8');
       app.use(express.static(distDir, { index: false, maxAge: '1h' }));
       app.get('/{*splat}', (req, res, next) => {
         if (req.path.startsWith('/api/') || req.path.startsWith('/socket.io')) {
           next();
           return;
         }
+        const host = req.get('host');
+        const proto = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https' ? 'https' : req.protocol;
+        const origin = host ? `${proto}://${host}` : '';
+        const html = origin
+          ? indexHtmlTemplate
+              .replaceAll('content="/og-card.png"', `content="${origin}/og-card.png"`)
+              .replace('</head>', `    <meta property="og:url" content="${origin}${req.path}" />\n  </head>`)
+          : indexHtmlTemplate;
         res.setHeader('Cache-Control', 'no-cache');
-        res.sendFile(path.join(distDir, 'index.html'));
+        res.type('html').send(html);
       });
     } else {
       console.warn('[Bridge of Angels] dist/ not found — run `npm run build` first.');
