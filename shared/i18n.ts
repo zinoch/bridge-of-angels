@@ -713,7 +713,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     },
     hero: {
       eyebrow: 'SAND HILL ROAD · PARTY BOARD GAME',
-      lead: '8–15명이 거실에 모여 스텔스 창업부터 데모데이, 이사회 CEO 선임까지 — 한 판에 끝내는 실리콘밸리 스타트업 게임',
+      lead: '3–15명(5명 이상 추천)이 모여 스텔스 창업부터 데모데이, 이사회 CEO 선임까지 — 한 판에 끝내는 실리콘밸리 스타트업 게임',
       stepsTitle: '처음이라면 이렇게 시작하세요',
       steps: [
         { title: '보드룸 스크린 열기', desc: 'TV나 노트북에서 열면 4자리 딜 코드와 QR이 생성됩니다' },
@@ -1170,7 +1170,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     },
     hero: {
       eyebrow: 'SAND HILL ROAD · PARTY BOARD GAME',
-      lead: 'Gather 8–15 friends: stealth incorporation, Demo Day, and a Board CEO vote — a full Silicon Valley saga in one evening.',
+      lead: 'Gather 3–15 friends (best with 5+): stealth founding, Demo Day, and a Board CEO vote — a full Silicon Valley saga in one evening.',
       stepsTitle: 'First time? Start here',
       steps: [
         { title: 'Open the Boardroom Screen', desc: 'On a TV or laptop — it creates a 4-letter deal code and QR' },

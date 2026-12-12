@@ -1,6 +1,6 @@
 # Bridge of Angels
 
-> **Silicon Valley Jackbox-Style Real-Time Multiplayer Startup Party Game** (8–15 players · Zero external DB, API, or media assets · Single-port full-stack server).
+> **Silicon Valley Jackbox-Style Real-Time Multiplayer Startup Party Game** (3–15 players, best with 5+ · Zero external DB, API, or media assets · Single-port full-stack server).
 
 Built for Bridgeway small groups and Silicon Valley community gatherings, **Bridge of Angels** turns any living room TV (`/host`) + personal smartphones (`/play`) into a live Sand Hill Road boardroom game show.
 
