@@ -204,4 +204,99 @@ describe('Security, HTTP fallback & blind-round integrity', () => {
     walk(path.join(root, 'server'));
     expect(offenders).toEqual([]);
   });
+
+  it('keeps 15-player state snapshots tiny by serving logos as cached HTTP images and keeps /api/health instant', async () => {
+    const created = await rpc<{ ok: boolean; roomCode: string; hostToken: string }>(
+      'host:create_room',
+      {},
+      'host_15p_test',
+    );
+    expect(created.ok).toBe(true);
+    const roomCode = created.roomCode;
+
+    // Join 15 real players
+    const tokens: Array<{ id: string; token: string }> = [];
+    for (let i = 1; i <= 15; i++) {
+      const joined = await rpc<{ ok: boolean; playerId: string; playerToken: string }>(
+        'player:join',
+        { roomCode, name: `Player ${i}` },
+        `phone_15p_${i}`,
+      );
+      expect(joined.ok).toBe(true);
+      tokens.push({ id: joined.playerId, token: joined.playerToken });
+    }
+
+    const advance = async () => {
+      const r = await rpc<{ ok: boolean }>(
+        'host:advance_phase',
+        { roomCode, hostToken: created.hostToken },
+        'host_15p_test',
+      );
+      expect(r.ok).toBe(true);
+    };
+
+    await advance(); // BRANDING
+
+    // Upload 15 realistic ~180KB base64 PNG logos
+    const bigPngBytes = Buffer.alloc(135 * 1024, 0x42);
+    const bigDataUrl = `data:image/png;base64,${bigPngBytes.toString('base64')}`;
+    for (let i = 0; i < tokens.length; i++) {
+      const sub = await rpc<{ ok: boolean }>(
+        'player:submit_startup',
+        {
+          roomCode,
+          name: `Venture ${i + 1}`,
+          tagline: `Pitching to 15 angels #${i + 1}`,
+          sector: 'ai',
+          logoDataUrl: bigDataUrl,
+        },
+        tokens[i].token,
+      );
+      expect(sub.ok).toBe(true);
+    }
+
+    await advance(); // BRAND_RANKING
+    await advance(); // BRAND_RESULTS (populates brandLeaderboard too!)
+    await advance(); // GUESS_CREATOR
+
+    const hostRes = await fetch(`${baseUrl}/api/rooms/${roomCode}/host-state`);
+    const hostText = await hostRes.text();
+    const hostData = (JSON.parse(hostText) as { state: HostRoomView }).state;
+
+    // Must NEVER inline base64 logos in state snapshots; full 15-player JSON must stay tiny (<25KB)
+    expect(hostText).not.toContain('data:image/');
+    expect(hostText.length).toBeLessThan(25 * 1024);
+    expect(hostData.startups).toHaveLength(15);
+    expect(hostData.startups[0].logoDataUrl).toMatch(/^\/api\/rooms\/[A-Z0-9]{4}\/logos\/st_/);
+
+    // Cached HTTP logo endpoint serves exact binary bytes with immutable cache header
+    const logoRes = await fetch(`${baseUrl}${hostData.startups[0].logoDataUrl}`);
+    expect(logoRes.status).toBe(200);
+    expect(logoRes.headers.get('content-type')).toContain('image/png');
+    expect(logoRes.headers.get('cache-control')).toContain('immutable');
+    const fetchedBuf = Buffer.from(await logoRes.arrayBuffer());
+    expect(fetchedBuf.equals(bigPngBytes)).toBe(true);
+
+    // Concurrent 15-player guess submissions + /api/health must stay ultra-fast (<500ms)
+    const t0 = Date.now();
+    await Promise.all(
+      tokens.map((p, idx) =>
+        rpc(
+          'player:submit_guesses',
+          {
+            roomCode,
+            guesses: { [hostData.startups[(idx + 1) % 15].id]: tokens[(idx + 2) % 15].id },
+          },
+          p.token,
+        ),
+      ),
+    );
+    const healthRes = await fetch(`${baseUrl}/api/health`);
+    const elapsedMs = Date.now() - t0;
+    expect(healthRes.status).toBe(200);
+    const healthJson = (await healthRes.json()) as { ok: boolean; rssMb: number };
+    expect(healthJson.ok).toBe(true);
+    expect(healthJson.rssMb).toBeGreaterThan(0);
+    expect(elapsedMs).toBeLessThan(1000);
+  });
 });

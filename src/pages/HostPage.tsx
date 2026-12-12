@@ -55,7 +55,7 @@ type HostResult = { ok: boolean; error?: string; roomCode?: string; hostToken?: 
 
 export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
   ({ onNavigate, embedded = false, onRoomReady, onStateChange, onConnectionChange }, ref) => {
-    const { t } = useI18n();
+    const { t, locale } = useI18n();
     const socketRef = useRef<Socket | null>(null);
     const httpClientIdRef = useRef<string>(`host_${Math.random().toString(36).slice(2, 10)}`);
     const httpModeRef = useRef<boolean>(false);
@@ -64,6 +64,7 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
     const [state, setState] = useState<HostRoomView | null>(null);
     const [conn, setConn] = useState<ConnectionStatus>('connecting');
     const [initError, setInitError] = useState<string | null>(null);
+    const [sessionExpired, setSessionExpired] = useState(false);
     const [reactions, setReactions] = useState<PitchReactionEvent[]>([]);
     const [stanceToasts, setStanceToasts] = useState<DebateStanceEntry[]>([]);
     const [curtain, setCurtain] = useState<{ visible: boolean; phaseNum: number; phase: GamePhase } | null>(
@@ -260,10 +261,16 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
             hostToken: hostTokenRef.current,
           }).then((res) => {
             if (!res.ok && res.error === 'ROOM_NOT_FOUND') {
-              // Server restarted → spin up a fresh boardroom
+              if (stateRef.current && stateRef.current.phase !== 'LOBBY') {
+                // Server restarted mid-game → notify host cleanly instead of silently wiping the screen
+                setSessionExpired(true);
+                return;
+              }
               roomCodeRef.current = '';
               hostTokenRef.current = '';
               void initializeRoom();
+            } else if (res.ok) {
+              setSessionExpired(false);
             }
           });
         } else {
@@ -296,13 +303,13 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
 
       if (socket.connected) onConnect();
 
-      // If Socket.IO hasn't connected within 1.2s (proxy blocks it), boot via HTTP JSON-RPC
+      // If Socket.IO hasn't connected within 1.8s (proxy blocks it), boot via HTTP JSON-RPC
       const fallbackTimer = setTimeout(() => {
         if (!roomCodeRef.current && !socket.connected) {
           httpModeRef.current = true;
           void initializeRoom();
         }
-      }, 1200);
+      }, 1800);
 
       const pollTimer = setInterval(() => {
         if (httpModeRef.current && roomCodeRef.current) {
@@ -315,7 +322,7 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
             }
           });
         }
-      }, 600);
+      }, 1500);
 
       return () => {
         clearTimeout(fallbackTimer);
@@ -461,6 +468,29 @@ export const HostPage = React.forwardRef<HostStageHandle, HostPageProps>(
         </header>
 
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+          {sessionExpired && (
+            <div className="rounded-2xl bg-[#faf3e6] border border-[#d96b43]/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs sm:text-sm font-semibold text-[#1c1917]">
+                {locale === 'ko'
+                  ? '서버 인스턴스가 재시작되어 이전 보드룸 세션이 종료되었습니다. 새 보드룸을 열어 게임을 다시 시작하세요.'
+                  : 'The server restarted and cleared the previous in-memory room. Open a fresh boardroom to continue.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.tick();
+                  setSessionExpired(false);
+                  roomCodeRef.current = '';
+                  hostTokenRef.current = '';
+                  void initializeRoom();
+                }}
+                className="btn-terracotta px-4 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                {locale === 'ko' ? '새 보드룸 열기' : 'Open New Boardroom'}
+              </button>
+            </div>
+          )}
           {!state ? (
             <div className="ceramic-card rounded-3xl p-12 text-center space-y-4">
               <div className="mx-auto w-10 h-10 rounded-full border-2 border-[#d96b43]/25 border-t-[#d96b43] animate-spin" />

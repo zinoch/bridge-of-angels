@@ -16,6 +16,7 @@ import {
   createGameSocket,
   emitWithAck,
   fetchPlayerStateHttp,
+  fetchPlayerStateHttpResult,
   isTransportFailure,
   rpcCall,
   type ConnectionStatus,
@@ -118,11 +119,30 @@ export const PlayPage = React.forwardRef<PlayControllerHandle, PlayPageProps>(
       [applyPlayerState, updateConn],
     );
 
+    const handleSessionLost = useCallback(() => {
+      sessionRef.current = null;
+      stateRef.current = null;
+      setState(null);
+      if (!embedded) {
+        safeLocalRemove(PLAYER_TOKEN_KEY);
+      }
+      setRoomCodeInput('');
+      setErrorMsg(
+        locale === 'ko'
+          ? '이전 게임 세션이 종료되었습니다. 보드룸의 새 딜 코드를 입력해 주세요.'
+          : 'The previous game session ended. Enter the new deal code from the boardroom screen.',
+      );
+    }, [embedded, locale]);
+
     const tryReconnect = useCallback(async () => {
       const active = sessionRef.current;
       if (active) {
         const res = await sendPlayerCommand<PlayerResult>('player:reconnect', active);
         if (res.ok) return true;
+        if (res.error === 'ROOM_NOT_FOUND' || res.error === 'PLAYER_NOT_FOUND') {
+          handleSessionLost();
+          return false;
+        }
       }
       if (!embedded) {
         const savedRaw = safeLocalGet(PLAYER_TOKEN_KEY);
@@ -148,7 +168,7 @@ export const PlayPage = React.forwardRef<PlayControllerHandle, PlayPageProps>(
         }
       }
       return false;
-    }, [embedded, sendPlayerCommand]);
+    }, [embedded, handleSessionLost, sendPlayerCommand]);
 
     const performJoin = useCallback(
       async (codeRaw: string, nameRaw: string): Promise<boolean> => {
@@ -245,14 +265,21 @@ export const PlayPage = React.forwardRef<PlayControllerHandle, PlayPageProps>(
 
       const pollTimer = setInterval(() => {
         if (httpModeRef.current && sessionRef.current) {
-          void fetchPlayerStateHttp(sessionRef.current.roomCode, sessionRef.current.playerToken).then((view) => {
-            if (view) {
+          void fetchPlayerStateHttpResult(
+            sessionRef.current.roomCode,
+            sessionRef.current.playerToken,
+          ).then((res) => {
+            if (res.status === 'ok') {
               updateConn('compat');
-              applyPlayerState(view);
+              applyPlayerState(res.state);
+            } else if (res.status === 'not_found') {
+              handleSessionLost();
+            } else {
+              updateConn('offline');
             }
           });
         }
-      }, 600);
+      }, 1500);
 
       const handleVisibility = () => {
         if (document.visibilityState !== 'visible') return;
@@ -270,7 +297,7 @@ export const PlayPage = React.forwardRef<PlayControllerHandle, PlayPageProps>(
         socket.disconnect();
         socketRef.current = null;
       };
-    }, [applyPlayerState, tryReconnect, updateConn]);
+    }, [applyPlayerState, handleSessionLost, tryReconnect, updateConn]);
 
     const handleJoinSubmit = async (e: React.FormEvent) => {
       e.preventDefault();

@@ -1,5 +1,6 @@
 import type { FinalOutcome, Locale } from '@shared/types';
 import { DICTIONARIES } from '@shared/i18n';
+import { apiUrl } from './socket';
 
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
@@ -26,9 +27,10 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
       return;
     }
     const img = new Image();
+    img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
-    img.src = src;
+    img.src = src.startsWith('/api/') ? apiUrl(src) : src;
   });
 }
 

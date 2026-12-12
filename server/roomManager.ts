@@ -60,6 +60,12 @@ interface InternalPlayer {
   avatarColor: string;
 }
 
+interface StoredLogo {
+  contentType: string;
+  data: Buffer;
+  version: number;
+}
+
 interface RoomRecord {
   code: string;
   hostToken: string;
@@ -72,6 +78,7 @@ interface RoomRecord {
   players: Map<string, InternalPlayer>;
   nextJoinOrder: number;
   startups: Map<string, StartupInternal>; // keyed by startupId
+  logos: Map<string, StoredLogo>; // keyed by startupId — served via cached HTTP endpoint
   blindOrder: string[]; // shuffled startupIds so founders cannot be inferred from join order
   pitchOrder: string[]; // startupIds for Demo Day
   brandBallots: Record<string, string[]>; // playerId -> orderedStartupIds
@@ -91,6 +98,31 @@ interface RoomRecord {
   debateStances: Record<string, DebateStanceEntry>;
   botTimers: Set<NodeJS.Timeout>;
   recentReactions: PitchReactionEvent[]; // short ring buffer so HTTP-fallback hosts also see reactions
+}
+
+const MAX_LOGO_BYTES = 768 * 1024; // 768KB safety cap per startup logo
+
+function decodeLogoDataUrl(raw: string): { contentType: string; data: Buffer } | null {
+  if (typeof raw !== 'string') return null;
+  const base64Match = raw.match(/^data:(image\/(?:png|webp|jpeg));base64,([A-Za-z0-9+/=\s]+)$/i);
+  if (base64Match) {
+    const contentType = base64Match[1].toLowerCase();
+    const data = Buffer.from(base64Match[2], 'base64');
+    if (data.length === 0 || data.length > MAX_LOGO_BYTES) return null;
+    return { contentType, data };
+  }
+  const svgUtf8Prefix = 'data:image/svg+xml;charset=utf-8,';
+  if (raw.startsWith(svgUtf8Prefix)) {
+    try {
+      const decoded = decodeURIComponent(raw.slice(svgUtf8Prefix.length));
+      const data = Buffer.from(decoded, 'utf-8');
+      if (data.length === 0 || data.length > MAX_LOGO_BYTES) return null;
+      return { contentType: 'image/svg+xml; charset=utf-8', data };
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }
 
 const AVATAR_COLORS = [
@@ -173,6 +205,7 @@ export class RoomManager {
       players: new Map(),
       nextJoinOrder: 1,
       startups: new Map(),
+      logos: new Map(),
       blindOrder: [],
       pitchOrder: [],
       brandBallots: {},
@@ -820,6 +853,7 @@ export class RoomManager {
     room.phase = 'LOBBY';
     room.roundNumber += 1;
     room.startups.clear();
+    room.logos.clear();
     room.blindOrder = [];
     room.pitchOrder = [];
     room.brandBallots = {};
@@ -845,6 +879,13 @@ export class RoomManager {
   /** Number of live rooms (exposed via /api/health for ops visibility). */
   public get roomCount(): number {
     return this.rooms.size;
+  }
+
+  public getStartupLogo(roomCode: string, startupId: string): { contentType: string; data: Buffer } | null {
+    const room = this.rooms.get(roomCode.trim().toUpperCase());
+    if (!room) return null;
+    const stored = room.logos.get(startupId);
+    return stored ? { contentType: stored.contentType, data: stored.data } : null;
   }
 
   public getRoomHostView(roomCode: string): HostRoomView | null {
@@ -883,29 +924,70 @@ export class RoomManager {
     return null;
   }
 
+  private storeLogoAndGetUrl(
+    room: RoomRecord,
+    startupId: string,
+    rawLogoDataUrl: string,
+    fallbackMeta: { founderName: string; startupName: string; tagline: string; sector: SectorId },
+  ): string {
+    let decoded = decodeLogoDataUrl(rawLogoDataUrl);
+    if (!decoded) {
+      const fallbackSvg = generateProceduralSvgLogo({
+        name: fallbackMeta.founderName,
+        startupName: fallbackMeta.startupName,
+        tagline: fallbackMeta.tagline,
+        sector: fallbackMeta.sector,
+        accent: '#D96B43',
+        bg: '#FDFCFA',
+        motif: 'bridge',
+      });
+      decoded = decodeLogoDataUrl(fallbackSvg)!;
+    }
+    const prev = room.logos.get(startupId);
+    const version = (prev?.version ?? 0) + 1;
+    room.logos.set(startupId, {
+      contentType: decoded.contentType,
+      data: decoded.data,
+      version,
+    });
+    return `/api/rooms/${room.code}/logos/${startupId}?v=${version}`;
+  }
+
   private upsertPlayerStartup(
     room: RoomRecord,
     founderId: string,
     data: { name: string; tagline: string; sector: SectorId; logoDataUrl: string },
   ): void {
+    const founderName = room.players.get(founderId)?.name ?? 'Founder';
     // Replace if founder already submitted
     for (const st of room.startups.values()) {
       if (st.founderId === founderId) {
         st.name = data.name;
         st.tagline = data.tagline;
         st.sector = data.sector;
-        st.logoDataUrl = data.logoDataUrl;
+        st.logoDataUrl = this.storeLogoAndGetUrl(room, st.id, data.logoDataUrl, {
+          founderName,
+          startupName: data.name,
+          tagline: data.tagline,
+          sector: data.sector,
+        });
         return;
       }
     }
     const sid = `st_${crypto.randomUUID().slice(0, 8)}`;
+    const logoUrl = this.storeLogoAndGetUrl(room, sid, data.logoDataUrl, {
+      founderName,
+      startupName: data.name,
+      tagline: data.tagline,
+      sector: data.sector,
+    });
     room.startups.set(sid, {
       id: sid,
       founderId,
       name: data.name,
       tagline: data.tagline,
       sector: data.sector,
-      logoDataUrl: data.logoDataUrl,
+      logoDataUrl: logoUrl,
       createdAt: Date.now(),
     });
   }

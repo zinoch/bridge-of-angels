@@ -28,9 +28,9 @@ export function createGameSocket(): Socket {
     rememberUpgrade: false,
     reconnection: true,
     reconnectionAttempts: Infinity,
-    reconnectionDelay: 400,
-    reconnectionDelayMax: 2500,
-    timeout: 6000,
+    reconnectionDelay: 500,
+    reconnectionDelayMax: 4000,
+    timeout: 10000,
   });
 }
 
@@ -38,7 +38,7 @@ export function emitWithAck<T = { ok: boolean; error?: string }>(
   socket: Socket,
   event: string,
   payload?: unknown,
-  timeoutMs = 3500,
+  timeoutMs = 8000,
 ): Promise<T> {
   return new Promise((resolve) => {
     let settled = false;
@@ -101,16 +101,29 @@ export async function fetchPlayerStateHttp(
   roomCode: string,
   playerToken: string,
 ): Promise<PlayerRoomView | null> {
+  const result = await fetchPlayerStateHttpResult(roomCode, playerToken);
+  return result.status === 'ok' ? result.state : null;
+}
+
+export async function fetchPlayerStateHttpResult(
+  roomCode: string,
+  playerToken: string,
+): Promise<
+  | { status: 'ok'; state: PlayerRoomView }
+  | { status: 'not_found' }
+  | { status: 'error' }
+> {
   try {
     const res = await fetch(
       apiUrl(
         `/api/rooms/${encodeURIComponent(roomCode)}/player-state?token=${encodeURIComponent(playerToken)}`,
       ),
     );
-    if (!res.ok) return null;
+    if (res.status === 404) return { status: 'not_found' };
+    if (!res.ok) return { status: 'error' };
     const data = (await res.json()) as { ok: boolean; state?: PlayerRoomView };
-    return data.ok && data.state ? data.state : null;
+    return data.ok && data.state ? { status: 'ok', state: data.state } : { status: 'not_found' };
   } catch {
-    return null;
+    return { status: 'error' };
   }
 }

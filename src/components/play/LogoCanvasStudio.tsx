@@ -109,7 +109,20 @@ export const LogoCanvasStudio = React.forwardRef<LogoCanvasHandle, { onChange?: 
       exportPng: () => {
         const canvas = canvasRef.current;
         if (!canvas) return '';
-        return canvas.toDataURL('image/png');
+        // Export at crisp 600x400 (instead of raw 3x 1440x960 lossless PNG) so 15-player rooms stay ultra-fast
+        const EXPORT_W = 600;
+        const EXPORT_H = 400;
+        const off = document.createElement('canvas');
+        off.width = EXPORT_W;
+        off.height = EXPORT_H;
+        const offCtx = off.getContext('2d');
+        if (!offCtx) return canvas.toDataURL('image/png');
+        offCtx.fillStyle = bgColor;
+        offCtx.fillRect(0, 0, EXPORT_W, EXPORT_H);
+        offCtx.drawImage(canvas, 0, 0, EXPORT_W, EXPORT_H);
+        const webp = off.toDataURL('image/webp', 0.86);
+        if (webp.startsWith('data:image/webp')) return webp;
+        return off.toDataURL('image/png');
       },
       hasStrokes: () => strokes.length > 0,
     }));

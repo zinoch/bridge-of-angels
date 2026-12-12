@@ -51,9 +51,9 @@ export function createAppServer(options?: AppServerOptions): AppServerInstance {
   const io = new SocketIOServer(httpServer, {
     cors: { origin: '*', methods: ['GET', 'POST'] },
     transports: ['polling', 'websocket'],
-    pingInterval: 20000,
-    pingTimeout: 20000,
-    maxHttpBufferSize: 5 * 1024 * 1024, // high-DPI PNG canvas logos
+    pingInterval: 25000,
+    pingTimeout: 30000,
+    maxHttpBufferSize: 1.5 * 1024 * 1024, // compact 600x400 WebP/PNG logos
   });
 
   const roomManager = new RoomManager(
@@ -137,18 +137,49 @@ export function createAppServer(options?: AppServerOptions): AppServerInstance {
     }
   };
 
-  app.use(express.json({ limit: '5mb' }));
-
+  // Ultra-fast health check registered BEFORE body parsing so Render probes never queue behind uploads
   app.get(['/api/health', '/healthz'], (_req, res) => {
+    const rssMb = Math.round((process.memoryUsage().rss / (1024 * 1024)) * 10) / 10;
     res.json({
       ok: true,
       service: 'bridge-of-angels',
       rooms: roomManager.roomCount,
       sockets: io.engine.clientsCount,
+      rssMb,
       uptimeSec: Math.round(process.uptime()),
       timestamp: Date.now(),
     });
   });
+
+  // Render uptime best practice: log CF-Ray ID on slow or failing API requests for traceability
+  app.use('/api', (req, res, next) => {
+    const start = Date.now();
+    const cfRay = String(req.headers['cf-ray'] ?? '');
+    res.on('finish', () => {
+      const ms = Date.now() - start;
+      if (res.statusCode >= 500 || ms >= 400) {
+        const rssMb = Math.round(process.memoryUsage().rss / (1024 * 1024));
+        console.warn(
+          `[Bridge of Angels] ${req.method} ${req.originalUrl} -> ${res.statusCode} (${ms}ms, rss=${rssMb}MB${cfRay ? `, cf-ray=${cfRay}` : ''})`,
+        );
+      }
+    });
+    next();
+  });
+
+  // Serve binary startup logos as immutable cached images instead of re-sending base64 in every broadcast
+  app.get('/api/rooms/:code/logos/:startupId', (req, res) => {
+    const logo = roomManager.getStartupLogo(req.params.code, req.params.startupId);
+    if (!logo) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader('Content-Type', logo.contentType);
+    res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
+    res.send(logo.data);
+  });
+
+  app.use(express.json({ limit: '1.5mb' }));
 
   app.get('/api/rooms/:code', (req, res) => {
     const view = roomManager.getRoomHostView(req.params.code);
