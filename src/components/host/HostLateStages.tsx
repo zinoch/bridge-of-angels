@@ -8,6 +8,7 @@ import {
   Crown,
   Dices,
   Download,
+  FileText,
   Gift,
   HandHeart,
   Landmark,
@@ -31,7 +32,7 @@ import {
 } from '@shared/types';
 import { useI18n } from '../../lib/i18nContext';
 import { sfx } from '../../lib/audio';
-import { exportPressReleaseCardPng } from '../../lib/pressCardExport';
+import { exportFullSessionReportPng, exportPressReleaseCardPng } from '../../lib/pressCardExport';
 import { BrandLogoView } from '../shared/BrandLogoView';
 import { AngelAvatarBadge } from '../shared/AngelAvatarBadge';
 
@@ -62,6 +63,7 @@ export const HostLateStages: React.FC<HostLateStagesProps> = ({
   const prevRemRef = useRef<number>(state.pitchTimer.remainingSeconds);
   const prevDebateRemRef = useRef<number>(state.debateTimer.remainingSeconds);
   const [downloadingCard, setDownloadingCard] = useState(false);
+  const [downloadingReport, setDownloadingReport] = useState(false);
 
   useEffect(() => {
     if (state.phase !== 'PITCHING') return;
@@ -1226,10 +1228,39 @@ export const HostLateStages: React.FC<HostLateStagesProps> = ({
               setDownloadingCard(false);
             }
           }}
-          className="rounded-xl px-6 py-3.5 bg-white border border-[#c8963e]/45 hover:border-[#d96b43] text-sm font-bold text-[#1c1917] inline-flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
+          className="rounded-xl px-5 py-3.5 bg-white border border-[#c8963e]/45 hover:border-[#b84b24] text-sm font-bold text-[#1c1917] inline-flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
         >
-          <Download className="w-4 h-4 text-[#d96b43]" />
+          <Download aria-hidden="true" className="w-4 h-4 text-[#b84b24]" />
           {downloadingCard ? t.final.downloadingCard : t.final.downloadCardBtn}
+        </button>
+
+        <button
+          id="download-full-report-btn"
+          type="button"
+          disabled={downloadingReport}
+          onClick={async () => {
+            sfx.tick();
+            setDownloadingReport(true);
+            try {
+              await exportFullSessionReportPng(
+                {
+                  outcome,
+                  guessHighlights: state.guessHighlights,
+                  guessLeaderboard: state.guessLeaderboard,
+                  roomCode: state.roomCode,
+                  roundNumber: state.roundNumber,
+                  totalPlayers: state.totalPlayers,
+                },
+                locale,
+              );
+            } finally {
+              setDownloadingReport(false);
+            }
+          }}
+          className="rounded-xl px-5 py-3.5 bg-[#faf3e6] border border-[#c8963e]/55 hover:border-[#b84b24] text-sm font-bold text-[#1c1917] inline-flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
+        >
+          <FileText aria-hidden="true" className="w-4 h-4 text-[#8a631c]" />
+          {downloadingReport ? t.final.downloadingReport : t.final.downloadReportBtn}
         </button>
 
         <button

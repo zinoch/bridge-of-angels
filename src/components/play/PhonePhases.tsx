@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Award, CheckCircle2, Crown, Dices, Download, Lightbulb, Megaphone, Mic, ShieldCheck, Tv } from 'lucide-react';
+import { Award, CheckCircle2, Crown, Dices, Download, FileText, Lightbulb, Megaphone, Mic, ShieldCheck, Tv } from 'lucide-react';
 import {
   DEBATE_REACTIONS,
   DEBATE_STANCE_KINDS,
@@ -13,7 +13,7 @@ import {
 import { STARTUP_INSPIRATION_BANK } from '@shared/partyPrompts';
 import { useI18n } from '../../lib/i18nContext';
 import { sfx } from '../../lib/audio';
-import { exportPressReleaseCardPng } from '../../lib/pressCardExport';
+import { exportFullSessionReportPng, exportPressReleaseCardPng } from '../../lib/pressCardExport';
 import { BrandLogoView } from '../shared/BrandLogoView';
 import { AngelBridgeMascot } from '../shared/AngelBridgeMascot';
 import { LogoCanvasStudio, type LogoCanvasHandle } from './LogoCanvasStudio';
@@ -60,6 +60,7 @@ export const PhonePhases: React.FC<PhonePhasesProps> = ({
   const [cooldownReaction, setCooldownReaction] = useState<ReactionType | null>(null);
   const [pendingStanceKind, setPendingStanceKind] = useState<'nominate' | 'veto' | null>(null);
   const [downloadingCard, setDownloadingCard] = useState(false);
+  const [downloadingReport, setDownloadingReport] = useState(false);
 
   // 1. LOBBY
   if (state.phase === 'LOBBY') {
@@ -840,23 +841,54 @@ export const PhonePhases: React.FC<PhonePhasesProps> = ({
         <p className="font-editorial text-sm font-extrabold text-[#a87b2d]">{archetype.title}</p>
         <p className="text-xs text-[#6e675f] mt-0.5">{archetype.tagline}</p>
       </div>
-      <button
-        type="button"
-        disabled={downloadingCard}
-        onClick={async () => {
-          sfx.tick();
-          setDownloadingCard(true);
-          try {
-            await exportPressReleaseCardPng(outcome, locale);
-          } finally {
-            setDownloadingCard(false);
-          }
-        }}
-        className="touch-target w-full rounded-xl py-2.5 px-4 bg-[#faf8f5] border border-[#c8963e]/45 hover:border-[#d96b43] text-xs font-bold text-[#1c1917] inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50"
-      >
-        <Download className="w-3.5 h-3.5 text-[#d96b43]" />
-        {downloadingCard ? t.final.downloadingCard : t.final.downloadCardBtn}
-      </button>
+      <div className="space-y-2">
+        <button
+          type="button"
+          disabled={downloadingCard}
+          onClick={async () => {
+            sfx.tick();
+            setDownloadingCard(true);
+            try {
+              await exportPressReleaseCardPng(outcome, locale);
+            } finally {
+              setDownloadingCard(false);
+            }
+          }}
+          className="touch-target w-full rounded-xl py-2.5 px-4 bg-[#faf8f5] border border-[#c8963e]/45 hover:border-[#b84b24] text-xs font-bold text-[#1c1917] inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+        >
+          <Download aria-hidden="true" className="w-3.5 h-3.5 text-[#b84b24]" />
+          {downloadingCard ? t.final.downloadingCard : t.final.downloadCardBtn}
+        </button>
+
+        <button
+          id="download-full-report-phone-btn"
+          type="button"
+          disabled={downloadingReport}
+          onClick={async () => {
+            sfx.tick();
+            setDownloadingReport(true);
+            try {
+              await exportFullSessionReportPng(
+                {
+                  outcome,
+                  guessHighlights: state.guessHighlights,
+                  guessLeaderboard: state.guessLeaderboard,
+                  roomCode: state.roomCode,
+                  roundNumber: state.roundNumber,
+                  totalPlayers: state.totalPlayers,
+                },
+                locale,
+              );
+            } finally {
+              setDownloadingReport(false);
+            }
+          }}
+          className="touch-target w-full rounded-xl py-2.5 px-4 bg-[#faf3e6] border border-[#c8963e]/55 hover:border-[#b84b24] text-xs font-bold text-[#1c1917] inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+        >
+          <FileText aria-hidden="true" className="w-3.5 h-3.5 text-[#8a631c]" />
+          {downloadingReport ? t.final.downloadingReport : t.final.downloadReportBtn}
+        </button>
+      </div>
     </div>
   );
 };

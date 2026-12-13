@@ -323,6 +323,7 @@ export interface PlayerRoomView {
   ownStartup: StartupView | null;
   brandLeaderboard: StartupScoreEntry[];
   guessLeaderboard: GuessLeaderboardEntry[];
+  guessHighlights: GuessHighlights | null;
   pitchTimer: PitchTimerState;
   currentPitchStartup: StartupView | null;
   isMyTurnToPitch: boolean;

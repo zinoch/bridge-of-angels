@@ -1712,6 +1712,7 @@ export class RoomManager {
       ownStartup,
       brandLeaderboard: room.brandLeaderboard,
       guessLeaderboard: room.guessLeaderboard,
+      guessHighlights: room.guessHighlights,
       pitchTimer,
       currentPitchStartup,
       isMyTurnToPitch,

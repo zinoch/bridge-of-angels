@@ -236,6 +236,8 @@ export interface Dictionary {
     playAgain: string;
     downloadCardBtn: string;
     downloadingCard: string;
+    downloadReportBtn: string;
+    downloadingReport: string;
     archetypes: Record<GovernanceArchetype, ArchetypeCopy>;
   };
   sim: {
@@ -660,6 +662,8 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       playAgain: '같은 멤버로 다음 펀드 시작',
       downloadCardBtn: '보도자료 카드 저장 (PNG)',
       downloadingCard: '카드 생성 중…',
+      downloadReportBtn: '전체 게임 리포트 저장 (PNG)',
+      downloadingReport: '리포트 생성 중…',
       archetypes: {
         TRIPLE_CROWN_MONOPOLY: {
           title: '트리플 크라운 독주 체제',
@@ -1117,6 +1121,8 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       playAgain: 'Raise the Next Fund (Same Table)',
       downloadCardBtn: 'Save Press Card (PNG)',
       downloadingCard: 'Generating Card…',
+      downloadReportBtn: 'Save Full Game Report (PNG)',
+      downloadingReport: 'Generating Report…',
       archetypes: {
         TRIPLE_CROWN_MONOPOLY: {
           title: 'The Triple Crown Monopoly',
